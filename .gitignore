@@ -1,0 +1,18 @@
+# Stock firmware binary dumps (large local backups — see backups/README.md)
+backups/*.bin
+
+# ESP-IDF build artifacts
+firmware/build/
+firmware/managed_components/
+firmware/dependencies.lock
+firmware/sdkconfig
+firmware/sdkconfig.old
+
+# Rust host daemon build artifacts
+host/target/
+
+# OS / Editor
+.DS_Store
+*.swp
+.vscode/
+.idea/
