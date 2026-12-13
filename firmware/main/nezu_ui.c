@@ -234,7 +234,7 @@ static void build_audio_screen(lv_obj_t *parent)
     lv_label_set_text(s_lbl_audio_title, "Waiting for media...");
     lv_label_set_long_mode(s_lbl_audio_title, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_width(s_lbl_audio_title, 412);
-    lv_obj_set_style_text_font(s_lbl_audio_title, &lv_font_montserrat_22, 0);
+    lv_obj_set_style_text_font(s_lbl_audio_title, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(s_lbl_audio_title, COL_TEXT_HI, 0);
     lv_obj_align(s_lbl_audio_title, LV_ALIGN_TOP_LEFT, 0, 28);
 
@@ -417,7 +417,7 @@ static void build_notif_screen(lv_obj_t *parent)
 
     lv_obj_t *title = lv_label_create(hdr);
     lv_label_set_text(title, "Notifications");
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_22, 0);
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(title, COL_TEXT_HI, 0);
     lv_obj_align(title, LV_ALIGN_LEFT_MID, 4, 0);
 
