@@ -173,7 +173,7 @@ static lv_obj_t *s_notif_all_list;
 /* (2,0) AI Voice, (2,1) Provider & Chats, (2,2) Transcript */
 static lv_obj_t *s_lbl_ai_header;
 static lv_obj_t *s_btn_orb;
-static lv_obj_t *s_lbl_orb_ico;
+static uint8_t s_orb_anim_phase = 0;
 static lv_obj_t *s_lbl_orb_sub;
 static lv_obj_t *s_lbl_ai_preview;
 static lv_obj_t *s_prov_btns[3];
@@ -1180,42 +1180,77 @@ static void rebuild_conv_list(void)
     }
 }
 
+static void orb_waveform_draw_cb(lv_event_t *e)
+{
+    lv_obj_t *obj = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t coords;
+    lv_obj_get_coords(obj, &coords);
+    int cx = (coords.x1 + coords.x2) / 2;
+    int cy = (coords.y1 + coords.y2) / 2;
+
+    /* Exact 5-bar rounded voice waveform silhouette */
+    static const int base_h[5] = { 18, 36, 54, 32, 14 };
+    const int bar_w = 6;
+    const int step = 12;
+    int x0 = cx - (2 * step) - (bar_w / 2);
+
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.radius = LV_RADIUS_CIRCLE;
+    dsc.border_width = 0;
+    dsc.bg_opa = LV_OPA_COVER;
+
+    nezu_ai_state_t st = s_ai_state;
+    dsc.bg_color = (st == NEZU_AI_LISTENING || st == NEZU_AI_THINKING) ? COL_WHITE : COL_DARK_INK;
+
+    for (int i = 0; i < 5; i++) {
+        int h = base_h[i];
+        if (st == NEZU_AI_LISTENING || st == NEZU_AI_SPEAKING) {
+            float ang = (float)s_orb_anim_phase * 0.28f + (float)i * 1.15f;
+            h += (int)(sinf(ang) * 14.0f);
+            if (h < 10) h = 10;
+            if (h > 62) h = 62;
+        } else if (st == NEZU_AI_THINKING) {
+            float ang = (float)s_orb_anim_phase * 0.20f - (float)i * 0.85f;
+            h = 20 + (int)((sinf(ang) + 1.0f) * 14.0f);
+        }
+        int x1 = x0 + i * step;
+        int y1 = cy - (h / 2);
+        lv_area_t a = { .x1 = x1, .y1 = y1, .x2 = x1 + bar_w - 1, .y2 = y1 + h - 1 };
+        lv_draw_rect(layer, &dsc, &a);
+    }
+}
+
 static void apply_ai_visuals(nezu_ai_state_t st)
 {
     switch (st) {
     case NEZU_AI_LISTENING:
         lv_obj_set_style_bg_color(s_btn_orb, COL_ROSE, 0);
         lv_obj_set_style_bg_opa(s_btn_orb, 235, 0);
-        lv_label_set_text(s_lbl_orb_ico, LV_SYMBOL_STOP);
-        lv_obj_set_style_text_color(s_lbl_orb_ico, COL_WHITE, 0);
         lv_label_set_text(s_lbl_orb_sub, "Listening · 0:00");
         lv_obj_remove_flag(s_btn_cancel, LV_OBJ_FLAG_HIDDEN);
         break;
     case NEZU_AI_THINKING:
         lv_obj_set_style_bg_color(s_btn_orb, COL_WHITE, 0);
         lv_obj_set_style_bg_opa(s_btn_orb, 90, 0);
-        lv_label_set_text(s_lbl_orb_ico, LV_SYMBOL_REFRESH);
-        lv_obj_set_style_text_color(s_lbl_orb_ico, COL_WHITE, 0);
         lv_label_set_text(s_lbl_orb_sub, "Thinking...");
         lv_obj_remove_flag(s_btn_cancel, LV_OBJ_FLAG_HIDDEN);
         break;
     case NEZU_AI_SPEAKING:
         lv_obj_set_style_bg_color(s_btn_orb, COL_MINT, 0);
         lv_obj_set_style_bg_opa(s_btn_orb, 235, 0);
-        lv_label_set_text(s_lbl_orb_ico, LV_SYMBOL_VOLUME_MAX);
-        lv_obj_set_style_text_color(s_lbl_orb_ico, COL_DARK_INK, 0);
         lv_label_set_text(s_lbl_orb_sub, "Speaking...");
         lv_obj_add_flag(s_btn_cancel, LV_OBJ_FLAG_HIDDEN);
         break;
     default:
         lv_obj_set_style_bg_color(s_btn_orb, COL_WHITE, 0);
         lv_obj_set_style_bg_opa(s_btn_orb, 238, 0);
-        lv_label_set_text(s_lbl_orb_ico, LV_SYMBOL_AUDIO);
-        lv_obj_set_style_text_color(s_lbl_orb_ico, COL_DARK_INK, 0);
         lv_label_set_text(s_lbl_orb_sub, (st == NEZU_AI_ERROR) ? "Tap to Retry" : "Tap to Speak");
         lv_obj_add_flag(s_btn_cancel, LV_OBJ_FLAG_HIDDEN);
         break;
     }
+    if (s_btn_orb) lv_obj_invalidate(s_btn_orb);
 }
 
 static void on_orb_click(lv_event_t *e)
@@ -1283,13 +1318,8 @@ static void build_col2_ai(lv_obj_t *t0, lv_obj_t *t1, lv_obj_t *t2)
     lv_obj_add_style(s_btn_orb, &s_st_white_press, LV_STATE_PRESSED);
     lv_obj_set_size(s_btn_orb, 128, 128);
     lv_obj_center(s_btn_orb);
+    lv_obj_add_event_cb(s_btn_orb, orb_waveform_draw_cb, LV_EVENT_DRAW_POST, NULL);
     lv_obj_add_event_cb(s_btn_orb, on_orb_click, LV_EVENT_CLICKED, NULL);
-
-    s_lbl_orb_ico = lv_label_create(s_btn_orb);
-    lv_label_set_text(s_lbl_orb_ico, LV_SYMBOL_AUDIO);
-    lv_obj_set_style_text_font(s_lbl_orb_ico, &lv_font_montserrat_36, 0);
-    lv_obj_set_style_text_color(s_lbl_orb_ico, COL_DARK_INK, 0);
-    lv_obj_center(s_lbl_orb_ico);
 
     s_lbl_orb_sub = lv_label_create(t0);
     lv_label_set_text(s_lbl_orb_sub, "Tap to Speak");
@@ -1958,11 +1988,16 @@ static void ui_tick_cb(lv_timer_t *t)
         if (moved) lv_obj_invalidate(s_spec_view);
     }
 
-    /* Live voice timer on (2,0) */
-    if (s_ai_state == NEZU_AI_LISTENING && s_cur_col == 2 && s_cur_row == 0) {
-        int sec = (int)((now_ms - s_rec_start_ms) / 1000);
-        if (sec < 0) sec = 0;
-        lv_label_set_text_fmt(s_lbl_orb_sub, "Listening · %d:%02d", sec / 60, sec % 60);
+    /* Live voice timer & animated 5-bar waveform on (2,0) */
+    if (!s_screen_asleep && s_cur_col == 2 && s_cur_row == 0 &&
+        (s_ai_state == NEZU_AI_LISTENING || s_ai_state == NEZU_AI_THINKING || s_ai_state == NEZU_AI_SPEAKING)) {
+        s_orb_anim_phase++;
+        if (s_btn_orb) lv_obj_invalidate(s_btn_orb);
+        if (s_ai_state == NEZU_AI_LISTENING) {
+            int sec = (int)((now_ms - s_rec_start_ms) / 1000);
+            if (sec < 0) sec = 0;
+            lv_label_set_text_fmt(s_lbl_orb_sub, "Listening · %d:%02d", sec / 60, sec % 60);
+        }
     }
 
     uint32_t d = 0;
