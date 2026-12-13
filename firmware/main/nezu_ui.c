@@ -694,14 +694,14 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
     /* ---- (0,0) Now Playing View ---- */
     s_now_playing_group = lv_obj_create(t0);
     lv_obj_remove_style_all(s_now_playing_group);
-    lv_obj_set_size(s_now_playing_group, 480, 434);
+    lv_obj_set_size(s_now_playing_group, 480, 430);
     lv_obj_set_pos(s_now_playing_group, 0, 0);
 
-    /* Frosted Cover Art Container (164x164 rounded with specular white rim) */
+    /* Frosted Cover Art Container (162x162 rounded, inset 38px from curved edge) */
     s_art_box = lv_obj_create(s_now_playing_group);
     lv_obj_remove_style_all(s_art_box);
-    lv_obj_set_size(s_art_box, 164, 164);
-    lv_obj_set_pos(s_art_box, 22, 22);
+    lv_obj_set_size(s_art_box, 162, 162);
+    lv_obj_set_pos(s_art_box, 38, 16);
     lv_obj_set_style_radius(s_art_box, 22, 0);
     lv_obj_set_style_clip_corner(s_art_box, true, 0);
     lv_obj_set_style_bg_color(s_art_box, COL_WHITE, 0);
@@ -728,16 +728,16 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
     s_lbl_np_title = lv_label_create(s_now_playing_group);
     lv_label_set_text(s_lbl_np_title, "Midnight City");
     lv_label_set_long_mode(s_lbl_np_title, LV_LABEL_LONG_SCROLL_CIRCULAR);
-    lv_obj_set_width(s_lbl_np_title, 244);
-    lv_obj_set_pos(s_lbl_np_title, 210, 30);
+    lv_obj_set_width(s_lbl_np_title, 226);
+    lv_obj_set_pos(s_lbl_np_title, 216, 24);
     lv_obj_set_style_text_font(s_lbl_np_title, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(s_lbl_np_title, COL_WHITE, 0);
 
     s_lbl_np_artist = lv_label_create(s_now_playing_group);
     lv_label_set_text(s_lbl_np_artist, "Artist");
     lv_label_set_long_mode(s_lbl_np_artist, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(s_lbl_np_artist, 244);
-    lv_obj_set_pos(s_lbl_np_artist, 210, 68);
+    lv_obj_set_width(s_lbl_np_artist, 226);
+    lv_obj_set_pos(s_lbl_np_artist, 216, 62);
     lv_obj_set_style_text_font(s_lbl_np_artist, &lv_font_montserrat_18, 0);
     lv_obj_set_style_text_color(s_lbl_np_artist, COL_WHITE, 0);
     lv_obj_set_style_text_opa(s_lbl_np_artist, 200, 0);
@@ -745,8 +745,8 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
     s_lbl_np_album = lv_label_create(s_now_playing_group);
     lv_label_set_text(s_lbl_np_album, "");
     lv_label_set_long_mode(s_lbl_np_album, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(s_lbl_np_album, 244);
-    lv_obj_set_pos(s_lbl_np_album, 210, 96);
+    lv_obj_set_width(s_lbl_np_album, 226);
+    lv_obj_set_pos(s_lbl_np_album, 216, 90);
     lv_obj_set_style_text_font(s_lbl_np_album, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(s_lbl_np_album, COL_WHITE, 0);
     lv_obj_set_style_text_opa(s_lbl_np_album, 140, 0);
@@ -755,8 +755,8 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
     s_bar_prog = lv_bar_create(s_now_playing_group);
     lv_bar_set_range(s_bar_prog, 0, 1000);
     lv_bar_set_value(s_bar_prog, 0, LV_ANIM_OFF);
-    lv_obj_set_size(s_bar_prog, 242, 6);
-    lv_obj_set_pos(s_bar_prog, 210, 150);
+    lv_obj_set_size(s_bar_prog, 224, 6);
+    lv_obj_set_pos(s_bar_prog, 216, 144);
     lv_obj_set_style_bg_color(s_bar_prog, COL_WHITE, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(s_bar_prog, 60, LV_PART_MAIN);
     lv_obj_set_style_bg_color(s_bar_prog, COL_WHITE, LV_PART_INDICATOR);
@@ -766,23 +766,23 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
 
     s_lbl_pos = lv_label_create(s_now_playing_group);
     lv_label_set_text(s_lbl_pos, "0:00");
-    lv_obj_set_pos(s_lbl_pos, 210, 164);
+    lv_obj_set_pos(s_lbl_pos, 216, 158);
     lv_obj_set_style_text_font(s_lbl_pos, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(s_lbl_pos, COL_WHITE, 0);
     lv_obj_set_style_text_opa(s_lbl_pos, 165, 0);
 
     s_lbl_rem = lv_label_create(s_now_playing_group);
     lv_label_set_text(s_lbl_rem, "-0:00");
-    lv_obj_align(s_lbl_rem, LV_ALIGN_TOP_RIGHT, -28, 164);
+    lv_obj_align(s_lbl_rem, LV_ALIGN_TOP_RIGHT, -38, 158);
     lv_obj_set_style_text_font(s_lbl_rem, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(s_lbl_rem, COL_WHITE, 0);
     lv_obj_set_style_text_opa(s_lbl_rem, 165, 0);
 
-    /* ONE Big Frosted Glass Transport Dock (huge Prev / Solid White Play / huge Next!) */
+    /* ONE Big Frosted Glass Transport Dock (rounded-corner safe!) */
     lv_obj_t *dock = lv_obj_create(s_now_playing_group);
     lv_obj_add_style(dock, &s_st_glass, 0);
     lv_obj_set_style_radius(dock, 32, 0);
-    lv_obj_set_size(dock, 436, 134);
+    lv_obj_set_size(dock, 404, 126);
     lv_obj_align(dock, LV_ALIGN_BOTTOM_MID, 0, -48);
     lv_obj_remove_flag(dock, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -791,8 +791,8 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_remove_style_all(b_prev);
     lv_obj_add_style(b_prev, &s_st_glass_press, LV_STATE_PRESSED);
     lv_obj_set_style_radius(b_prev, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_size(b_prev, 92, 92);
-    lv_obj_align(b_prev, LV_ALIGN_LEFT_MID, 22, 0);
+    lv_obj_set_size(b_prev, 88, 88);
+    lv_obj_align(b_prev, LV_ALIGN_LEFT_MID, 16, 0);
     lv_obj_add_event_cb(b_prev, on_media_btn, LV_EVENT_CLICKED, (void *)"prev");
     lv_obj_t *lp = lv_label_create(b_prev);
     lv_label_set_text(lp, LV_SYMBOL_PREV);
@@ -804,7 +804,7 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_t *b_play = lv_button_create(dock);
     lv_obj_add_style(b_play, &s_st_white_btn, 0);
     lv_obj_add_style(b_play, &s_st_white_press, LV_STATE_PRESSED);
-    lv_obj_set_size(b_play, 88, 88);
+    lv_obj_set_size(b_play, 86, 86);
     lv_obj_center(b_play);
     lv_obj_add_event_cb(b_play, on_media_btn, LV_EVENT_CLICKED, (void *)"play_pause");
     s_lbl_play_ico = lv_label_create(b_play);
@@ -818,8 +818,8 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_remove_style_all(b_next);
     lv_obj_add_style(b_next, &s_st_glass_press, LV_STATE_PRESSED);
     lv_obj_set_style_radius(b_next, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_size(b_next, 92, 92);
-    lv_obj_align(b_next, LV_ALIGN_RIGHT_MID, -22, 0);
+    lv_obj_set_size(b_next, 88, 88);
+    lv_obj_align(b_next, LV_ALIGN_RIGHT_MID, -16, 0);
     lv_obj_add_event_cb(b_next, on_media_btn, LV_EVENT_CLICKED, (void *)"next");
     lv_obj_t *ln = lv_label_create(b_next);
     lv_label_set_text(ln, LV_SYMBOL_NEXT);
@@ -830,26 +830,26 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
     /* ---- (0,0) Calm Nothing Playing Clock View (exact esp32-glass-ui!) ---- */
     s_nothing_group = lv_obj_create(t0);
     lv_obj_remove_style_all(s_nothing_group);
-    lv_obj_set_size(s_nothing_group, 480, 434);
+    lv_obj_set_size(s_nothing_group, 480, 430);
     lv_obj_set_pos(s_nothing_group, 0, 0);
 
     s_lbl_idle_clock = lv_label_create(s_nothing_group);
     lv_label_set_text(s_lbl_idle_clock, "00:00");
     lv_obj_set_style_text_font(s_lbl_idle_clock, &lv_font_montserrat_48, 0);
     lv_obj_set_style_text_color(s_lbl_idle_clock, COL_WHITE, 0);
-    lv_obj_align(s_lbl_idle_clock, LV_ALIGN_TOP_MID, 0, 86);
+    lv_obj_align(s_lbl_idle_clock, LV_ALIGN_TOP_MID, 0, 82);
 
     s_lbl_idle_date = lv_label_create(s_nothing_group);
     lv_label_set_text(s_lbl_idle_date, "Waiting for PC...");
     lv_obj_set_style_text_font(s_lbl_idle_date, &lv_font_montserrat_18, 0);
     lv_obj_set_style_text_color(s_lbl_idle_date, COL_WHITE, 0);
     lv_obj_set_style_text_opa(s_lbl_idle_date, 200, 0);
-    lv_obj_align(s_lbl_idle_date, LV_ALIGN_TOP_MID, 0, 154);
+    lv_obj_align(s_lbl_idle_date, LV_ALIGN_TOP_MID, 0, 148);
 
     lv_obj_t *np_pill = lv_obj_create(s_nothing_group);
     lv_obj_add_style(np_pill, &s_st_glass, 0);
     lv_obj_set_style_radius(np_pill, 32, 0);
-    lv_obj_set_size(np_pill, 436, 124);
+    lv_obj_set_size(np_pill, 404, 118);
     lv_obj_align(np_pill, LV_ALIGN_BOTTOM_MID, 0, -48);
     lv_obj_remove_flag(np_pill, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *lnp = lv_label_create(np_pill);
@@ -864,23 +864,24 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_set_style_text_font(hint0, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint0, COL_WHITE, 0);
     lv_obj_set_style_text_opa(hint0, 120, 0);
-    lv_obj_align(hint0, LV_ALIGN_BOTTOM_MID, 0, -14);
+    lv_obj_align(hint0, LV_ALIGN_BOTTOM_MID, 0, -16);
 
     lv_obj_add_flag(s_now_playing_group, LV_OBJ_FLAG_HIDDEN);
 
     /* ---- (0,1) Swipe-Down Sub-Screen: PC Volume & Live Spectrum ---- */
     s_spec_view = lv_obj_create(t1);
     lv_obj_add_style(s_spec_view, &s_st_glass, 0);
-    lv_obj_set_size(s_spec_view, 436, 178);
-    lv_obj_align(s_spec_view, LV_ALIGN_TOP_MID, 0, 16);
+    lv_obj_set_size(s_spec_view, 404, 166);
+    lv_obj_align(s_spec_view, LV_ALIGN_TOP_MID, 0, 12);
     lv_obj_remove_flag(s_spec_view, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(s_spec_view, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_spec_view, spectrum_draw_cb, LV_EVENT_DRAW_POST, NULL);
 
     lv_obj_t *vcard = lv_obj_create(t1);
     lv_obj_add_style(vcard, &s_st_glass, 0);
-    lv_obj_set_size(vcard, 436, 198);
-    lv_obj_align(vcard, LV_ALIGN_BOTTOM_MID, 0, -24);
+    lv_obj_set_style_radius(vcard, 30, 0);
+    lv_obj_set_size(vcard, 404, 192);
+    lv_obj_align(vcard, LV_ALIGN_BOTTOM_MID, 0, -40);
     lv_obj_remove_flag(vcard, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *vt = lv_label_create(vcard);
@@ -898,7 +899,7 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
     s_slider_pc_vol = lv_slider_create(vcard);
     lv_slider_set_range(s_slider_pc_vol, 0, 100);
     lv_slider_set_value(s_slider_pc_vol, 60, LV_ANIM_OFF);
-    lv_obj_set_size(s_slider_pc_vol, 386, 16);
+    lv_obj_set_size(s_slider_pc_vol, 356, 16);
     lv_obj_align(s_slider_pc_vol, LV_ALIGN_CENTER, 0, -6);
     style_white_slider(s_slider_pc_vol);
     lv_obj_add_event_cb(s_slider_pc_vol, on_pc_vol_slider, LV_EVENT_VALUE_CHANGED, NULL);
@@ -907,7 +908,7 @@ static void build_col0_now_playing(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_add_style(s_btn_mute, &s_st_glass_btn, 0);
     lv_obj_add_style(s_btn_mute, &s_st_glass_press, LV_STATE_PRESSED);
     lv_obj_set_style_radius(s_btn_mute, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_size(s_btn_mute, 220, 56);
+    lv_obj_set_size(s_btn_mute, 210, 52);
     lv_obj_align(s_btn_mute, LV_ALIGN_BOTTOM_MID, 0, 2);
     lv_obj_add_event_cb(s_btn_mute, on_media_btn, LV_EVENT_CLICKED, (void *)"mute");
     s_lbl_mute = lv_label_create(s_btn_mute);
@@ -954,9 +955,9 @@ static void add_notif_card(lv_obj_t *parent, const notif_item_t *n)
     lv_obj_add_style(card, &s_st_glass, 0);
     lv_obj_add_style(card, &s_st_glass_press, LV_STATE_PRESSED);
     lv_obj_set_style_radius(card, 22, 0);
-    lv_obj_set_size(card, 436, 94);
+    lv_obj_set_size(card, 404, 88);
     lv_obj_set_style_pad_hor(card, 18, 0);
-    lv_obj_set_style_pad_ver(card, 10, 0);
+    lv_obj_set_style_pad_ver(card, 9, 0);
     lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(card, on_notif_click, LV_EVENT_CLICKED, (void *)(uintptr_t)n->id);
@@ -984,16 +985,16 @@ static void add_notif_card(lv_obj_t *parent, const notif_item_t *n)
     lv_obj_t *ls = lv_label_create(card);
     lv_label_set_text(ls, n->title);
     lv_label_set_long_mode(ls, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(ls, 396);
+    lv_obj_set_width(ls, 364);
     lv_obj_set_style_text_font(ls, &lv_font_montserrat_18, 0);
     lv_obj_set_style_text_color(ls, COL_WHITE, 0);
-    lv_obj_align(ls, LV_ALIGN_TOP_LEFT, 0, 20);
+    lv_obj_align(ls, LV_ALIGN_TOP_LEFT, 0, 19);
 
     if (n->body[0]) {
         lv_obj_t *lb = lv_label_create(card);
         lv_label_set_text(lb, n->body);
         lv_label_set_long_mode(lb, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(lb, 396);
+        lv_obj_set_width(lb, 364);
         lv_obj_set_style_text_font(lb, &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_color(lb, COL_WHITE, 0);
         lv_obj_set_style_text_opa(lb, 185, 0);
@@ -1038,14 +1039,14 @@ static void build_col1_notifs(lv_obj_t *t0, lv_obj_t *t1)
     lv_label_set_text(ttl, "Notifications");
     lv_obj_set_style_text_font(ttl, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(ttl, COL_WHITE, 0);
-    lv_obj_set_pos(ttl, 24, 16);
+    lv_obj_set_pos(ttl, 38, 12);
 
     lv_obj_t *clr = lv_button_create(t0);
     lv_obj_add_style(clr, &s_st_glass_btn, 0);
     lv_obj_add_style(clr, &s_st_glass_press, LV_STATE_PRESSED);
     lv_obj_set_style_radius(clr, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_size(clr, 98, 42);
-    lv_obj_align(clr, LV_ALIGN_TOP_RIGHT, -22, 10);
+    lv_obj_set_size(clr, 92, 40);
+    lv_obj_align(clr, LV_ALIGN_TOP_RIGHT, -38, 8);
     lv_obj_add_event_cb(clr, on_notif_clear, LV_EVENT_CLICKED, NULL);
     lv_obj_t *lcl = lv_label_create(clr);
     lv_label_set_text(lcl, "Clear");
@@ -1055,10 +1056,10 @@ static void build_col1_notifs(lv_obj_t *t0, lv_obj_t *t1)
 
     s_notif_top_list = lv_obj_create(t0);
     lv_obj_remove_style_all(s_notif_top_list);
-    lv_obj_set_size(s_notif_top_list, 444, 316);
-    lv_obj_align(s_notif_top_list, LV_ALIGN_TOP_MID, 0, 66);
+    lv_obj_set_size(s_notif_top_list, 412, 300);
+    lv_obj_align(s_notif_top_list, LV_ALIGN_TOP_MID, 0, 58);
     lv_obj_set_flex_flow(s_notif_top_list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(s_notif_top_list, 14, 0);
+    lv_obj_set_style_pad_row(s_notif_top_list, 12, 0);
     lv_obj_set_style_pad_all(s_notif_top_list, 4, 0);
 
     s_lbl_notif_empty = lv_label_create(t0);
@@ -1067,26 +1068,26 @@ static void build_col1_notifs(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_set_style_text_font(s_lbl_notif_empty, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(s_lbl_notif_empty, COL_WHITE, 0);
     lv_obj_set_style_text_opa(s_lbl_notif_empty, 185, 0);
-    lv_obj_align(s_lbl_notif_empty, LV_ALIGN_CENTER, 0, 12);
+    lv_obj_align(s_lbl_notif_empty, LV_ALIGN_CENTER, 0, 8);
 
     s_lbl_notif_more = lv_label_create(t0);
     lv_label_set_text(s_lbl_notif_more, "");
     lv_obj_set_style_text_font(s_lbl_notif_more, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(s_lbl_notif_more, COL_WHITE, 0);
     lv_obj_set_style_text_opa(s_lbl_notif_more, 140, 0);
-    lv_obj_align(s_lbl_notif_more, LV_ALIGN_BOTTOM_MID, 0, -14);
+    lv_obj_align(s_lbl_notif_more, LV_ALIGN_BOTTOM_MID, 0, -16);
 
     /* ---- (1,1) Full Scrollable Inbox ---- */
     lv_obj_t *t2 = lv_label_create(t1);
     lv_label_set_text(t2, "All Alerts");
     lv_obj_set_style_text_font(t2, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(t2, COL_WHITE, 0);
-    lv_obj_set_pos(t2, 24, 14);
+    lv_obj_set_pos(t2, 38, 10);
 
     s_notif_all_list = lv_obj_create(t1);
     lv_obj_remove_style_all(s_notif_all_list);
-    lv_obj_set_size(s_notif_all_list, 444, 366);
-    lv_obj_align(s_notif_all_list, LV_ALIGN_TOP_MID, 0, 52);
+    lv_obj_set_size(s_notif_all_list, 412, 340);
+    lv_obj_align(s_notif_all_list, LV_ALIGN_TOP_MID, 0, 46);
     lv_obj_set_flex_flow(s_notif_all_list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_notif_all_list, 12, 0);
     lv_obj_set_style_pad_all(s_notif_all_list, 4, 0);
@@ -1157,13 +1158,13 @@ static void rebuild_conv_list(void)
         lv_obj_t *b = lv_button_create(s_conv_list);
         lv_obj_add_style(b, &s_st_glass_btn, 0);
         lv_obj_add_style(b, &s_st_glass_press, LV_STATE_PRESSED);
-        lv_obj_set_size(b, 434, 62);
+        lv_obj_set_size(b, 404, 58);
         lv_obj_add_event_cb(b, on_conv_select, LV_EVENT_CLICKED, (void *)(intptr_t)i);
 
         lv_obj_t *t = lv_label_create(b);
         lv_label_set_text(t, copy[i].title);
         lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(t, 342);
+        lv_obj_set_width(t, 312);
         lv_obj_set_style_text_font(t, &lv_font_montserrat_16, 0);
         lv_obj_set_style_text_color(t, COL_WHITE, 0);
         lv_obj_align(t, LV_ALIGN_LEFT_MID, 10, 0);
@@ -1262,25 +1263,25 @@ static void build_col2_ai(lv_obj_t *t0, lv_obj_t *t1, lv_obj_t *t2)
     s_lbl_ai_header = lv_label_create(t0);
     lv_label_set_text(s_lbl_ai_header, "Claude  ·  New Chat");
     lv_label_set_long_mode(s_lbl_ai_header, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(s_lbl_ai_header, 420);
+    lv_obj_set_width(s_lbl_ai_header, 392);
     lv_obj_set_style_text_align(s_lbl_ai_header, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_font(s_lbl_ai_header, &lv_font_montserrat_18, 0);
     lv_obj_set_style_text_color(s_lbl_ai_header, COL_WHITE, 0);
     lv_obj_set_style_text_opa(s_lbl_ai_header, 210, 0);
-    lv_obj_align(s_lbl_ai_header, LV_ALIGN_TOP_MID, 0, 18);
+    lv_obj_align(s_lbl_ai_header, LV_ALIGN_TOP_MID, 0, 12);
 
-    /* Outer frosted halo ring + Giant 142x142 Pure White Speak Orb */
+    /* Outer frosted halo ring + Giant Pure White Speak Orb */
     lv_obj_t *halo = lv_obj_create(t0);
     lv_obj_add_style(halo, &s_st_glass, 0);
     lv_obj_set_style_radius(halo, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_size(halo, 174, 174);
-    lv_obj_align(halo, LV_ALIGN_TOP_MID, 0, 56);
+    lv_obj_set_size(halo, 166, 166);
+    lv_obj_align(halo, LV_ALIGN_TOP_MID, 0, 48);
     lv_obj_remove_flag(halo, LV_OBJ_FLAG_SCROLLABLE);
 
     s_btn_orb = lv_button_create(halo);
     lv_obj_add_style(s_btn_orb, &s_st_white_btn, 0);
     lv_obj_add_style(s_btn_orb, &s_st_white_press, LV_STATE_PRESSED);
-    lv_obj_set_size(s_btn_orb, 134, 134);
+    lv_obj_set_size(s_btn_orb, 128, 128);
     lv_obj_center(s_btn_orb);
     lv_obj_add_event_cb(s_btn_orb, on_orb_click, LV_EVENT_CLICKED, NULL);
 
@@ -1294,18 +1295,19 @@ static void build_col2_ai(lv_obj_t *t0, lv_obj_t *t1, lv_obj_t *t2)
     lv_label_set_text(s_lbl_orb_sub, "Tap to Speak");
     lv_obj_set_style_text_font(s_lbl_orb_sub, &lv_font_montserrat_18, 0);
     lv_obj_set_style_text_color(s_lbl_orb_sub, COL_WHITE, 0);
-    lv_obj_align(s_lbl_orb_sub, LV_ALIGN_TOP_MID, 0, 240);
+    lv_obj_align(s_lbl_orb_sub, LV_ALIGN_TOP_MID, 0, 224);
 
-    /* Calm Frosted Preview Card */
+    /* Calm Frosted Preview Card (rounded-corner safe!) */
     lv_obj_t *pcard = lv_obj_create(t0);
     lv_obj_add_style(pcard, &s_st_glass, 0);
-    lv_obj_set_size(pcard, 436, 102);
-    lv_obj_align(pcard, LV_ALIGN_BOTTOM_MID, 0, -40);
+    lv_obj_set_style_radius(pcard, 28, 0);
+    lv_obj_set_size(pcard, 404, 98);
+    lv_obj_align(pcard, LV_ALIGN_BOTTOM_MID, 0, -46);
     lv_obj_remove_flag(pcard, LV_OBJ_FLAG_SCROLLABLE);
 
     s_lbl_ai_preview = lv_label_create(pcard);
     lv_label_set_text(s_lbl_ai_preview, "Tap the orb for voice prompts.\nSwipe down to pick provider, chats & full text.");
-    lv_obj_set_width(s_lbl_ai_preview, 400);
+    lv_obj_set_width(s_lbl_ai_preview, 366);
     lv_label_set_long_mode(s_lbl_ai_preview, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(s_lbl_ai_preview, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(s_lbl_ai_preview, COL_WHITE, 0);
@@ -1317,13 +1319,13 @@ static void build_col2_ai(lv_obj_t *t0, lv_obj_t *t1, lv_obj_t *t2)
     lv_obj_set_style_text_font(h2, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(h2, COL_WHITE, 0);
     lv_obj_set_style_text_opa(h2, 120, 0);
-    lv_obj_align(h2, LV_ALIGN_BOTTOM_MID, 0, -14);
+    lv_obj_align(h2, LV_ALIGN_BOTTOM_MID, 0, -16);
 
     /* ---- (2,1) Provider Switcher & Existing Conversations ---- */
     lv_obj_t *prow = lv_obj_create(t1);
     lv_obj_remove_style_all(prow);
-    lv_obj_set_size(prow, 436, 58);
-    lv_obj_align(prow, LV_ALIGN_TOP_MID, 0, 14);
+    lv_obj_set_size(prow, 404, 54);
+    lv_obj_align(prow, LV_ALIGN_TOP_MID, 0, 10);
     lv_obj_set_flex_flow(prow, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(prow, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
@@ -1332,7 +1334,7 @@ static void build_col2_ai(lv_obj_t *t0, lv_obj_t *t1, lv_obj_t *t2)
         lv_obj_add_style(b, &s_st_glass_btn, 0);
         lv_obj_add_style(b, &s_st_glass_press, LV_STATE_PRESSED);
         lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_size(b, 138, 52);
+        lv_obj_set_size(b, 128, 48);
         lv_obj_add_event_cb(b, on_prov_click, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         lv_obj_t *l = lv_label_create(b);
         lv_label_set_text(l, s_prov_labels[i]);
@@ -1344,10 +1346,10 @@ static void build_col2_ai(lv_obj_t *t0, lv_obj_t *t1, lv_obj_t *t2)
 
     s_conv_list = lv_obj_create(t1);
     lv_obj_remove_style_all(s_conv_list);
-    lv_obj_set_size(s_conv_list, 444, 306);
-    lv_obj_align(s_conv_list, LV_ALIGN_TOP_MID, 0, 84);
+    lv_obj_set_size(s_conv_list, 412, 298);
+    lv_obj_align(s_conv_list, LV_ALIGN_TOP_MID, 0, 74);
     lv_obj_set_flex_flow(s_conv_list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(s_conv_list, 12, 0);
+    lv_obj_set_style_pad_row(s_conv_list, 10, 0);
     lv_obj_set_style_pad_all(s_conv_list, 4, 0);
     lv_obj_add_flag(s_conv_list, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(s_conv_list, LV_DIR_VER);
@@ -1357,7 +1359,7 @@ static void build_col2_ai(lv_obj_t *t0, lv_obj_t *t1, lv_obj_t *t2)
     lv_obj_set_style_text_font(h2b, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(h2b, COL_WHITE, 0);
     lv_obj_set_style_text_opa(h2b, 120, 0);
-    lv_obj_align(h2b, LV_ALIGN_BOTTOM_MID, 0, -14);
+    lv_obj_align(h2b, LV_ALIGN_BOTTOM_MID, 0, -16);
 
     update_prov_pills();
 
@@ -1366,12 +1368,12 @@ static void build_col2_ai(lv_obj_t *t0, lv_obj_t *t1, lv_obj_t *t2)
     lv_label_set_text(thdr, "Transcript");
     lv_obj_set_style_text_font(thdr, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(thdr, COL_WHITE, 0);
-    lv_obj_set_pos(thdr, 24, 14);
+    lv_obj_set_pos(thdr, 38, 12);
 
     s_btn_vmode = lv_button_create(t2);
     lv_obj_add_style(s_btn_vmode, &s_st_white_btn, 0);
-    lv_obj_set_size(s_btn_vmode, 124, 42);
-    lv_obj_align(s_btn_vmode, LV_ALIGN_TOP_RIGHT, -22, 10);
+    lv_obj_set_size(s_btn_vmode, 116, 40);
+    lv_obj_align(s_btn_vmode, LV_ALIGN_TOP_RIGHT, -38, 8);
     lv_obj_add_event_cb(s_btn_vmode, on_vmode_click, LV_EVENT_CLICKED, NULL);
     s_lbl_vmode = lv_label_create(s_btn_vmode);
     lv_label_set_text(s_lbl_vmode, "Voice: ON");
@@ -1382,8 +1384,8 @@ static void build_col2_ai(lv_obj_t *t0, lv_obj_t *t1, lv_obj_t *t2)
     s_btn_cancel = lv_button_create(t2);
     lv_obj_add_style(s_btn_cancel, &s_st_glass_btn, 0);
     lv_obj_set_style_radius(s_btn_cancel, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_size(s_btn_cancel, 92, 42);
-    lv_obj_align(s_btn_cancel, LV_ALIGN_TOP_RIGHT, -156, 10);
+    lv_obj_set_size(s_btn_cancel, 86, 40);
+    lv_obj_align(s_btn_cancel, LV_ALIGN_TOP_RIGHT, -162, 8);
     lv_obj_add_event_cb(s_btn_cancel, on_cancel_click, LV_EVENT_CLICKED, NULL);
     lv_obj_t *lc = lv_label_create(s_btn_cancel);
     lv_label_set_text(lc, "Cancel");
@@ -1394,14 +1396,15 @@ static void build_col2_ai(lv_obj_t *t0, lv_obj_t *t1, lv_obj_t *t2)
 
     s_ai_scroll = lv_obj_create(t2);
     lv_obj_add_style(s_ai_scroll, &s_st_glass, 0);
-    lv_obj_set_size(s_ai_scroll, 436, 344);
-    lv_obj_align(s_ai_scroll, LV_ALIGN_TOP_MID, 0, 66);
+    lv_obj_set_style_radius(s_ai_scroll, 28, 0);
+    lv_obj_set_size(s_ai_scroll, 404, 326);
+    lv_obj_align(s_ai_scroll, LV_ALIGN_TOP_MID, 0, 58);
     lv_obj_add_flag(s_ai_scroll, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(s_ai_scroll, LV_DIR_VER);
 
     s_lbl_ai_full = lv_label_create(s_ai_scroll);
     lv_label_set_text(s_lbl_ai_full, "Long voice transcripts and full AI replies stream here.");
-    lv_obj_set_width(s_lbl_ai_full, 396);
+    lv_obj_set_width(s_lbl_ai_full, 366);
     lv_label_set_long_mode(s_lbl_ai_full, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(s_lbl_ai_full, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(s_lbl_ai_full, COL_WHITE, 0);
@@ -1473,8 +1476,8 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     /* ---- (3,0) Exact esp32-glass-ui Brightness Card + Giant PC Display Controls ---- */
     lv_obj_t *bcard = lv_obj_create(t0);
     lv_obj_add_style(bcard, &s_st_glass, 0);
-    lv_obj_set_size(bcard, 436, 184);
-    lv_obj_align(bcard, LV_ALIGN_TOP_MID, 0, 14);
+    lv_obj_set_size(bcard, 404, 174);
+    lv_obj_align(bcard, LV_ALIGN_TOP_MID, 0, 10);
     lv_obj_remove_flag(bcard, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *bt = lv_label_create(bcard);
@@ -1486,14 +1489,14 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     s_slider_bright = lv_slider_create(bcard);
     lv_slider_set_range(s_slider_bright, 12, 100);
     lv_slider_set_value(s_slider_bright, s_brightness, LV_ANIM_OFF);
-    lv_obj_set_size(s_slider_bright, 386, 14);
+    lv_obj_set_size(s_slider_bright, 356, 14);
     lv_obj_align(s_slider_bright, LV_ALIGN_CENTER, 0, -6);
     style_white_slider(s_slider_bright);
     lv_obj_add_event_cb(s_slider_bright, on_bright_slider, LV_EVENT_VALUE_CHANGED, NULL);
 
     lv_obj_t *prow = lv_obj_create(bcard);
     lv_obj_remove_style_all(prow);
-    lv_obj_set_size(prow, 396, 48);
+    lv_obj_set_size(prow, 364, 46);
     lv_obj_align(prow, LV_ALIGN_BOTTOM_MID, 0, 2);
     lv_obj_set_flex_flow(prow, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(prow, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -1505,7 +1508,7 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
         lv_obj_add_style(p, &s_st_glass_btn, 0);
         lv_obj_add_style(p, &s_st_glass_press, LV_STATE_PRESSED);
         lv_obj_set_style_radius(p, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_size(p, 120, 44);
+        lv_obj_set_size(p, 112, 42);
         lv_obj_add_event_cb(p, on_bright_preset, LV_EVENT_CLICKED, (void *)(intptr_t)bvals[i]);
         lv_obj_t *l = lv_label_create(p);
         lv_label_set_text(l, blbls[i]);
@@ -1516,11 +1519,12 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     }
     update_bright_pills(s_brightness);
 
-    /* Linked Computer Displays Card (2 GIANT effortless glass buttons!) */
+    /* Linked Computer Displays Card (2 GIANT effortless glass buttons, rounded-corner safe!) */
     lv_obj_t *pcc = lv_obj_create(t0);
     lv_obj_add_style(pcc, &s_st_glass, 0);
-    lv_obj_set_size(pcc, 436, 174);
-    lv_obj_align(pcc, LV_ALIGN_TOP_MID, 0, 212);
+    lv_obj_set_style_radius(pcc, 30, 0);
+    lv_obj_set_size(pcc, 404, 168);
+    lv_obj_align(pcc, LV_ALIGN_TOP_MID, 0, 198);
     lv_obj_remove_flag(pcc, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *pt = lv_label_create(pcc);
@@ -1534,7 +1538,7 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_add_style(b_off, &s_st_white_btn, 0);
     lv_obj_add_style(b_off, &s_st_white_press, LV_STATE_PRESSED);
     lv_obj_set_style_radius(b_off, 24, 0);
-    lv_obj_set_size(b_off, 192, 96);
+    lv_obj_set_size(b_off, 176, 92);
     lv_obj_align(b_off, LV_ALIGN_BOTTOM_LEFT, 2, 0);
     lv_obj_add_event_cb(b_off, on_pc_cmd_btn, LV_EVENT_CLICKED, (void *)"screen_off");
     lv_obj_t *lo = lv_label_create(b_off);
@@ -1548,7 +1552,7 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_add_style(b_wk, &s_st_glass_btn, 0);
     lv_obj_add_style(b_wk, &s_st_glass_press, LV_STATE_PRESSED);
     lv_obj_set_style_radius(b_wk, 24, 0);
-    lv_obj_set_size(b_wk, 192, 96);
+    lv_obj_set_size(b_wk, 176, 92);
     lv_obj_align(b_wk, LV_ALIGN_BOTTOM_RIGHT, -2, 0);
     lv_obj_add_event_cb(b_wk, on_pc_cmd_btn, LV_EVENT_CLICKED, (void *)"screen_wake");
     lv_obj_t *lw = lv_label_create(b_wk);
@@ -1563,17 +1567,17 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_set_style_text_font(h3, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(h3, COL_WHITE, 0);
     lv_obj_set_style_text_opa(h3, 120, 0);
-    lv_obj_align(h3, LV_ALIGN_BOTTOM_MID, 0, -14);
+    lv_obj_align(h3, LV_ALIGN_BOTTOM_MID, 0, -16);
 
     /* ---- (3,1) Battery, Speaker Volume & System ---- */
     lv_obj_t *pwr = lv_obj_create(t1);
     lv_obj_add_style(pwr, &s_st_glass, 0);
-    lv_obj_set_size(pwr, 436, 148);
-    lv_obj_align(pwr, LV_ALIGN_TOP_MID, 0, 14);
+    lv_obj_set_size(pwr, 404, 138);
+    lv_obj_align(pwr, LV_ALIGN_TOP_MID, 0, 10);
     lv_obj_remove_flag(pwr, LV_OBJ_FLAG_SCROLLABLE);
 
     s_lbl_bat_big = lv_label_create(pwr);
-    lv_label_set_text(s_lbl_bat_big, "USB");
+    lv_label_set_text(s_lbl_bat_big, LV_SYMBOL_USB);
     lv_obj_set_style_text_font(s_lbl_bat_big, &lv_font_montserrat_36, 0);
     lv_obj_set_style_text_color(s_lbl_bat_big, COL_WHITE, 0);
     lv_obj_align(s_lbl_bat_big, LV_ALIGN_TOP_LEFT, 4, 2);
@@ -1594,7 +1598,7 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     s_bar_bat = lv_bar_create(pwr);
     lv_bar_set_range(s_bar_bat, 0, 100);
     lv_bar_set_value(s_bar_bat, 100, LV_ANIM_OFF);
-    lv_obj_set_size(s_bar_bat, 396, 10);
+    lv_obj_set_size(s_bar_bat, 364, 10);
     lv_obj_align(s_bar_bat, LV_ALIGN_BOTTOM_MID, 0, -4);
     lv_obj_set_style_bg_color(s_bar_bat, COL_WHITE, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(s_bar_bat, 60, LV_PART_MAIN);
@@ -1606,8 +1610,8 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     /* Device Speaker Volume Card */
     lv_obj_t *scard = lv_obj_create(t1);
     lv_obj_add_style(scard, &s_st_glass, 0);
-    lv_obj_set_size(scard, 436, 124);
-    lv_obj_align(scard, LV_ALIGN_TOP_MID, 0, 176);
+    lv_obj_set_size(scard, 404, 118);
+    lv_obj_align(scard, LV_ALIGN_TOP_MID, 0, 160);
     lv_obj_remove_flag(scard, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *sl = lv_label_create(scard);
@@ -1625,16 +1629,16 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     s_slider_dev_vol = lv_slider_create(scard);
     lv_slider_set_range(s_slider_dev_vol, 0, 100);
     lv_slider_set_value(s_slider_dev_vol, s_dev_vol, LV_ANIM_OFF);
-    lv_obj_set_size(s_slider_dev_vol, 386, 14);
+    lv_obj_set_size(s_slider_dev_vol, 356, 14);
     lv_obj_align(s_slider_dev_vol, LV_ALIGN_BOTTOM_MID, 0, -10);
     style_white_slider(s_slider_dev_vol);
     lv_obj_add_event_cb(s_slider_dev_vol, on_dev_vol_slider, LV_EVENT_VALUE_CHANGED, NULL);
 
-    /* 3 Big Bottom System Pills */
+    /* 3 Big Bottom System Pills (rounded-corner safe!) */
     lv_obj_t *srow = lv_obj_create(t1);
     lv_obj_remove_style_all(srow);
-    lv_obj_set_size(srow, 436, 68);
-    lv_obj_align(srow, LV_ALIGN_BOTTOM_MID, 0, -24);
+    lv_obj_set_size(srow, 404, 62);
+    lv_obj_align(srow, LV_ALIGN_BOTTOM_MID, 0, -40);
     lv_obj_set_flex_flow(srow, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(srow, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
@@ -1642,7 +1646,7 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_add_style(b_lock, &s_st_glass_btn, 0);
     lv_obj_add_style(b_lock, &s_st_glass_press, LV_STATE_PRESSED);
     lv_obj_set_style_radius(b_lock, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_size(b_lock, 136, 58);
+    lv_obj_set_size(b_lock, 126, 54);
     lv_obj_add_event_cb(b_lock, on_pc_cmd_btn, LV_EVENT_CLICKED, (void *)"lock");
     lv_obj_t *ll = lv_label_create(b_lock);
     lv_label_set_text(ll, "Lock PC");
@@ -1654,7 +1658,7 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_add_style(s_btn_wifi, &s_st_glass_btn, 0);
     lv_obj_add_style(s_btn_wifi, &s_st_glass_press, LV_STATE_PRESSED);
     lv_obj_set_style_radius(s_btn_wifi, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_size(s_btn_wifi, 136, 58);
+    lv_obj_set_size(s_btn_wifi, 126, 54);
     lv_obj_add_event_cb(s_btn_wifi, on_wifi_click, LV_EVENT_CLICKED, NULL);
     s_lbl_wifi = lv_label_create(s_btn_wifi);
     lv_label_set_text(s_lbl_wifi, nezu_transport_is_wifi_enabled() ? "Wi-Fi: ON" : "Wi-Fi");
@@ -1666,7 +1670,7 @@ static void build_col3_settings(lv_obj_t *t0, lv_obj_t *t1)
     lv_obj_add_style(b_reb, &s_st_glass_btn, 0);
     lv_obj_add_style(b_reb, &s_st_glass_press, LV_STATE_PRESSED);
     lv_obj_set_style_radius(b_reb, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_size(b_reb, 136, 58);
+    lv_obj_set_size(b_reb, 126, 54);
     lv_obj_add_event_cb(b_reb, on_reboot_click, LV_EVENT_CLICKED, NULL);
     lv_obj_t *lr = lv_label_create(b_reb);
     lv_label_set_text(lr, "Reboot");
@@ -2122,18 +2126,18 @@ void nezu_ui_init(const nezu_ui_callbacks_t *cbs)
         lv_obj_remove_flag(s_bg_img, LV_OBJ_FLAG_CLICKABLE);
     }
 
-    /* Clean Minimal Top Status Bar (exact esp32-glass-ui!) */
+    /* Clean Minimal Top Status Bar (pulled inside rounded squircle bezel!) */
     s_lbl_clock_top = lv_label_create(scr);
     lv_label_set_text(s_lbl_clock_top, "00:00");
     lv_obj_set_style_text_font(s_lbl_clock_top, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(s_lbl_clock_top, COL_WHITE, 0);
-    lv_obj_set_pos(s_lbl_clock_top, 22, 12);
+    lv_obj_set_pos(s_lbl_clock_top, 58, 16);
 
     /* Top-center horizontal carousel dots */
     lv_obj_t *hrow = lv_obj_create(scr);
     lv_obj_remove_style_all(hrow);
     lv_obj_set_size(hrow, 84, 14);
-    lv_obj_align(hrow, LV_ALIGN_TOP_MID, 0, 14);
+    lv_obj_align(hrow, LV_ALIGN_TOP_MID, 0, 18);
     lv_obj_set_flex_flow(hrow, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(hrow, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(hrow, 9, 0);
@@ -2145,28 +2149,28 @@ void nezu_ui_init(const nezu_ui_callbacks_t *cbs)
         lv_obj_set_style_bg_color(s_hdots[i], COL_WHITE, 0);
     }
 
-    /* Top-right minimal glyph ONLY (zero "USB" text) + esp32-glass-ui sun circle button */
+    /* Top-right minimal glyph ONLY + esp32-glass-ui sun circle button (corner-safe!) */
     s_lbl_status_glyph = lv_label_create(scr);
     lv_label_set_text(s_lbl_status_glyph, LV_SYMBOL_USB);
     lv_obj_set_style_text_font(s_lbl_status_glyph, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(s_lbl_status_glyph, COL_WHITE, 0);
     lv_obj_set_style_text_opa(s_lbl_status_glyph, 130, 0);
-    lv_obj_align(s_lbl_status_glyph, LV_ALIGN_TOP_RIGHT, -58, 13);
+    lv_obj_align(s_lbl_status_glyph, LV_ALIGN_TOP_RIGHT, -94, 17);
 
     s_btn_sun = lv_button_create(scr);
     lv_obj_add_style(s_btn_sun, &s_st_glass_btn, 0);
     lv_obj_add_style(s_btn_sun, &s_st_glass_press, LV_STATE_PRESSED);
     lv_obj_set_style_radius(s_btn_sun, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_size(s_btn_sun, 32, 32);
-    lv_obj_align(s_btn_sun, LV_ALIGN_TOP_RIGHT, -16, 5);
-    lv_obj_set_ext_click_area(s_btn_sun, 10);
+    lv_obj_set_size(s_btn_sun, 30, 30);
+    lv_obj_align(s_btn_sun, LV_ALIGN_TOP_RIGHT, -54, 10);
+    lv_obj_set_ext_click_area(s_btn_sun, 12);
     lv_obj_add_event_cb(s_btn_sun, sun_icon_draw_cb, LV_EVENT_DRAW_POST, NULL);
     lv_obj_add_event_cb(s_btn_sun, on_sun_click, LV_EVENT_CLICKED, NULL);
 
     /* 2D Swipeable Tileview (Left/Right = Contexts, Up/Down = Sub-pages!) */
     s_tileview = lv_tileview_create(scr);
-    lv_obj_set_size(s_tileview, 480, 434);
-    lv_obj_set_pos(s_tileview, 0, 42);
+    lv_obj_set_size(s_tileview, 480, 430);
+    lv_obj_set_pos(s_tileview, 0, 50);
     lv_obj_set_style_bg_opa(s_tileview, LV_OPA_TRANSP, 0);
     lv_obj_set_scrollbar_mode(s_tileview, LV_SCROLLBAR_MODE_OFF);
     lv_obj_add_event_cb(s_tileview, on_tile_changed, LV_EVENT_VALUE_CHANGED, NULL);
@@ -2201,7 +2205,7 @@ void nezu_ui_init(const nezu_ui_callbacks_t *cbs)
     lv_obj_t *vcol = lv_obj_create(scr);
     lv_obj_remove_style_all(vcol);
     lv_obj_set_size(vcol, 8, 56);
-    lv_obj_align(vcol, LV_ALIGN_RIGHT_MID, -4, 16);
+    lv_obj_align(vcol, LV_ALIGN_RIGHT_MID, -10, 14);
     lv_obj_set_flex_flow(vcol, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(vcol, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(vcol, 6, 0);

@@ -109,8 +109,8 @@ esp_err_t nezu_pmu_read(nezu_power_info_t *out)
     }
 
     uint8_t vbuf[2] = {0};
-    if (reg_read(AXP2101_REG_VBAT_H, vbuf, 2) == ESP_OK) {
-        out->bat_mv = (uint16_t)(((vbuf[0] & 0x3F) << 8) | vbuf[1]);
+    if (out->bat_connected && reg_read(AXP2101_REG_VBAT_H, vbuf, 2) == ESP_OK) {
+        out->bat_mv = (uint16_t)(((vbuf[0] & 0x1F) << 8) | vbuf[1]);
     }
     if (reg_read(AXP2101_REG_VBUS_H, vbuf, 2) == ESP_OK) {
         out->vbus_mv = (uint16_t)(((vbuf[0] & 0x3F) << 8) | vbuf[1]);
