@@ -39,14 +39,14 @@ typedef struct {
     void (*on_reboot)(void);
 } nezu_ui_callbacks_t;
 
-/* Must be called while holding esp_lv_adapter_lock (or before starting tasks) */
 void nezu_ui_init(const nezu_ui_callbacks_t *cbs);
 
-/* Lock-free / spinlock-safe updaters callable from ANY FreeRTOS task (zero LVGL lock waits!) */
-void nezu_ui_post_clock_link(const char *hhmm, nezu_link_mode_t link);
+/* Lock-free spinlock updaters callable from ANY FreeRTOS task */
+void nezu_ui_post_clock_link(const char *hhmm, const char *date_str, nezu_link_mode_t link);
 void nezu_ui_post_power(const nezu_power_info_t *pwr);
-void nezu_ui_post_audio_meta(const char *title, const char *artist, const char *app,
-                             bool playing, int vol, bool muted);
+void nezu_ui_post_audio_meta(bool has_media, const char *title, const char *artist,
+                             const char *album, const char *app, bool playing,
+                             int pos_s, int len_s, int vol, bool muted);
 void nezu_ui_post_spectrum(const uint8_t bars[NEZU_SPECTRUM_BARS]);
 void nezu_ui_post_notif(uint32_t id, const char *app, const char *title,
                         const char *body, const char *time_str, int urgency);

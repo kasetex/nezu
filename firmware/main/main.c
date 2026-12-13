@@ -21,7 +21,8 @@
 
 #define TAG "nezu_main"
 
-static char s_clock_str[16] = "--:--";
+static char s_clock_str[16] = "00:00";
+static char s_date_str[40] = "Waiting for PC...";
 static bool s_dma_internal_ok = false;
 
 /* CO5300 requires even start coordinates and odd end coordinates */
@@ -212,19 +213,31 @@ static void on_host_frame(uint8_t msg_type, uint8_t seq, const uint8_t *payload,
             strncpy(s_clock_str, t->valuestring, sizeof(s_clock_str) - 1);
             s_clock_str[sizeof(s_clock_str) - 1] = '\0';
         }
-        nezu_ui_post_clock_link(s_clock_str, nezu_transport_link_mode());
+        cJSON *d = cJSON_GetObjectItem(root, "date");
+        if (cJSON_IsString(d) && d->valuestring) {
+            strncpy(s_date_str, d->valuestring, sizeof(s_date_str) - 1);
+            s_date_str[sizeof(s_date_str) - 1] = '\0';
+        }
+        nezu_ui_post_clock_link(s_clock_str, s_date_str, nezu_transport_link_mode());
         break;
     }
     case NEZU_MSG_AUDIO_META: {
+        bool has_media = cJSON_IsTrue(cJSON_GetObjectItem(root, "has_media"));
         const char *title = cJSON_GetStringValue(cJSON_GetObjectItem(root, "title"));
         const char *artist = cJSON_GetStringValue(cJSON_GetObjectItem(root, "artist"));
+        const char *album = cJSON_GetStringValue(cJSON_GetObjectItem(root, "album"));
         const char *app = cJSON_GetStringValue(cJSON_GetObjectItem(root, "app"));
         bool playing = cJSON_IsTrue(cJSON_GetObjectItem(root, "playing"));
         bool muted = cJSON_IsTrue(cJSON_GetObjectItem(root, "muted"));
+        cJSON *jpos = cJSON_GetObjectItem(root, "pos_s");
+        cJSON *jlen = cJSON_GetObjectItem(root, "len_s");
         cJSON *vol = cJSON_GetObjectItem(root, "vol");
+        int pos_s = cJSON_IsNumber(jpos) ? jpos->valueint : 0;
+        int len_s = cJSON_IsNumber(jlen) ? jlen->valueint : 0;
         int vol_i = cJSON_IsNumber(vol) ? vol->valueint : -1;
-        nezu_ui_post_audio_meta(title ? title : "", artist ? artist : "", app ? app : "PC AUDIO",
-                                playing, vol_i, muted);
+        nezu_ui_post_audio_meta(has_media, title ? title : "", artist ? artist : "",
+                                album ? album : "", app ? app : "PC AUDIO",
+                                playing, pos_s, len_s, vol_i, muted);
         break;
     }
     case NEZU_MSG_NOTIF_PUSH: {
@@ -303,7 +316,7 @@ static void telemetry_task(void *arg)
         nezu_ui_post_power(&pwr);
 
         nezu_link_mode_t lm = nezu_transport_link_mode();
-        nezu_ui_post_clock_link(s_clock_str, lm);
+        nezu_ui_post_clock_link(s_clock_str, s_date_str, lm);
 
         if (lm != NEZU_LINK_OFFLINE && !requested_convs) {
             cb_conv_list_req(nezu_ui_active_provider());

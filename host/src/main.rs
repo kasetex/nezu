@@ -86,11 +86,21 @@ fn main() {
     audio::spawn_media_meta_thread(out_tx.clone());
     notifications::spawn_notifications_thread(out_tx.clone(), tz_offset);
 
-    // Zero-subprocess clock heartbeat (2s)
+    // Zero-subprocess clock heartbeat + cached date string (2s)
     {
         let tx = out_tx.clone();
+        let date_str = std::process::Command::new("date")
+            .arg("+%A, %B %-d")
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Connected".into());
         thread::spawn(move || loop {
-            let ping = json!({ "time": fast_local_hhmm(tz_offset) });
+            let ping = json!({
+                "time": fast_local_hhmm(tz_offset),
+                "date": date_str,
+            });
             let _ = tx.try_send((MSG_PING, ping.to_string().into_bytes()));
             thread::sleep(Duration::from_secs(2));
         });

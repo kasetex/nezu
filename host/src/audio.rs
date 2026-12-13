@@ -10,10 +10,14 @@ use crate::proto::{MSG_AUDIO_META, MSG_AUDIO_SPECTRUM};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AudioMeta {
+    pub has_media: bool,
     pub title: String,
     pub artist: String,
+    pub album: String,
     pub app: String,
     pub playing: bool,
+    pub pos_s: i32,
+    pub len_s: i32,
     pub vol: i32,
     pub muted: bool,
 }
@@ -108,12 +112,16 @@ pub fn spawn_media_meta_thread(tx: SyncSender<(u8, Vec<u8>)>) {
         let mut tick: u32 = 0;
         loop {
             let (vol, muted) = get_wpctl_volume();
-            let (title, artist, app, playing) = get_mpris_meta();
+            let (has_media, title, artist, album, app, playing, pos_s, len_s) = get_mpris_meta();
             let meta = AudioMeta {
+                has_media,
                 title,
                 artist,
+                album,
                 app,
                 playing,
+                pos_s,
+                len_s,
                 vol,
                 muted,
             };
@@ -169,9 +177,9 @@ fn active_mpris_bus() -> Option<String> {
     None
 }
 
-fn get_mpris_meta() -> (String, String, String, bool) {
+fn get_mpris_meta() -> (bool, String, String, String, String, bool, i32, i32) {
     let Some(bus) = active_mpris_bus() else {
-        return ("Nothing Playing".into(), "PipeWire Ready".into(), "PC AUDIO".into(), false);
+        return (false, String::new(), String::new(), String::new(), "PC AUDIO".into(), false, 0, 0);
     };
     let app = bus
         .trim_start_matches("org.mpris.MediaPlayer2.")
@@ -194,6 +202,8 @@ fn get_mpris_meta() -> (String, String, String, bool) {
 
     let mut title = String::new();
     let mut artist = String::new();
+    let mut album = String::new();
+    let mut len_s: i32 = 0;
     if let Ok(o) = Command::new("gdbus")
         .args([
             "call", "--session",
@@ -207,11 +217,50 @@ fn get_mpris_meta() -> (String, String, String, bool) {
         let s = String::from_utf8_lossy(&o.stdout);
         title = extract_gdbus_str(&s, "xesam:title").unwrap_or_default();
         artist = extract_gdbus_str(&s, "xesam:artist").unwrap_or_default();
+        album = extract_gdbus_str(&s, "xesam:album").unwrap_or_default();
+        if let Some(us) = extract_gdbus_i64(&s, "mpris:length") {
+            len_s = (us / 1_000_000) as i32;
+        }
     }
-    if title.is_empty() {
-        title = format!("{} Active", app);
+
+    let mut pos_s: i32 = 0;
+    if let Ok(o) = Command::new("gdbus")
+        .args([
+            "call", "--session",
+            "--dest", &bus,
+            "--object-path", "/org/mpris/MediaPlayer2",
+            "--method", "org.freedesktop.DBus.Properties.Get",
+            "org.mpris.MediaPlayer2.Player", "Position",
+        ])
+        .output()
+    {
+        let s = String::from_utf8_lossy(&o.stdout);
+        if let Some(us) = extract_first_i64(&s) {
+            pos_s = (us / 1_000_000) as i32;
+        }
     }
-    (title, artist, app, playing)
+
+    let has_media = !title.is_empty();
+    (has_media, title, artist, album, app, playing, pos_s, len_s)
+}
+
+fn extract_gdbus_i64(haystack: &str, key: &str) -> Option<i64> {
+    let idx = haystack.find(key)?;
+    extract_first_i64(&haystack[idx + key.len()..])
+}
+
+fn extract_first_i64(s: &str) -> Option<i64> {
+    let mut started = false;
+    let mut num = String::new();
+    for ch in s.chars() {
+        if ch.is_ascii_digit() {
+            started = true;
+            num.push(ch);
+        } else if started {
+            break;
+        }
+    }
+    num.parse::<i64>().ok()
 }
 
 fn extract_gdbus_str(haystack: &str, key: &str) -> Option<String> {
