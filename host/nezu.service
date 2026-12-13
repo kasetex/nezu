@@ -1,0 +1,16 @@
+[Unit]
+Description=Nezu ESP32-S3 Liquid Glass Companion Daemon
+After=graphical-session.target pipewire.service pipewire-pulse.service dbus.service
+Wants=pipewire.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/kasey/Projects/nezu
+ExecStart=/home/kasey/Projects/nezu/host/target/release/nezu-daemon
+Restart=always
+RestartSec=2
+Environment=DISPLAY=:0
+Environment=RUST_BACKTRACE=1
+
+[Install]
+WantedBy=default.target
