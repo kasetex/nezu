@@ -14,22 +14,6 @@ static int16_t s_stereo_buf[NEZU_AUDIO_CHUNK_FRAMES * 2];
 
 esp_err_t nezu_audio_init(void)
 {
-    /* Initialize I2S at 16 kHz stereo duplex before codec handles open */
-    i2s_std_config_t std_cfg = {
-        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(NEZU_AUDIO_SAMPLE_RATE),
-        .slot_cfg = I2S_STD_PHILIP_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
-        .gpio_cfg = {
-            .mclk = BSP_I2S_MCLK,
-            .bclk = BSP_I2S_SCLK,
-            .ws = BSP_I2S_LCLK,
-            .dout = BSP_I2S_DOUT,
-            .din = BSP_I2S_DSIN,
-            .invert_flags = { false, false, false },
-        },
-    };
-    bsp_i2c_init();
-    bsp_audio_init(&std_cfg);
-
     s_spk = bsp_audio_codec_speaker_init();
     s_mic = bsp_audio_codec_microphone_init();
 

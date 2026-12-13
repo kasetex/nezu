@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-PORT="${1:-/dev/ttyACM1}"
+PORT="${1:-}"
+if [ -z "$PORT" ]; then
+    PORT=$(ls /dev/serial/by-id/usb-Espressif_* 2>/dev/null | head -n 1 || true)
+    [ -z "$PORT" ] && PORT="/dev/ttyACM0"
+fi
 PY="/home/kasey/.espressif/python_env/idf5.4_py3.12_env/bin/python"
 BUILD_DIR="/home/kasey/Projects/nezu/firmware/build"
 CHUNK_DIR="/tmp/nezu-flash-chunks"

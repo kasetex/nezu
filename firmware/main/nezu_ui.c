@@ -542,7 +542,7 @@ static void build_audio_screen(lv_obj_t *parent)
     lv_obj_align(s_spec_view, LV_ALIGN_TOP_MID, 0, 128);
     lv_obj_remove_flag(s_spec_view, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(s_spec_view, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(s_spec_view, spectrum_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_event_cb(s_spec_view, spectrum_draw_cb, LV_EVENT_DRAW_POST, NULL);
 
     /* Transport + Linked PC Volume Card */
     lv_obj_t *ctrl = lv_obj_create(parent);

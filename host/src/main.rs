@@ -108,7 +108,7 @@ fn main() {
             };
 
             let _ = std::process::Command::new("stty")
-                .args(["-F", &port_path, "115200", "raw", "-echo", "-echoe", "-echok", "min", "0", "time", "0"])
+                .args(["-F", &port_path, "115200", "raw", "-echo", "-echoe", "-echok", "-hupcl", "min", "0", "time", "0"])
                 .status();
 
             let Ok(mut port) = OpenOptions::new()

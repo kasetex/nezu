@@ -22,57 +22,11 @@
 
 static char s_clock_str[16] = "--:--";
 
-/* CO5300 requires even start coordinates and odd end coordinates */
-static void co5300_rounder_cb(lv_event_t *e)
-{
-    lv_area_t *area = (lv_area_t *)lv_event_get_param(e);
-    area->x1 = (area->x1 >> 1) << 1;
-    area->y1 = (area->y1 >> 1) << 1;
-    area->x2 = ((area->x2 >> 1) << 1) + 1;
-    area->y2 = ((area->y2 >> 1) << 1) + 1;
-}
-
-/* High-speed internal DMA SRAM double-buffered display + responsive touch setup */
+/* Hardware-verified Waveshare display init tuned for Core 1 silky 60fps + crisp touch */
 static lv_display_t *start_fast_display(void)
 {
-    esp_lv_adapter_config_t lv_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
-    lv_cfg.task_stack_size = 10 * 1024;
-    lv_cfg.task_priority = 6;
-    lv_cfg.task_core_id = 1;       /* Dedicate Core 1 to silky 60fps LVGL + touch */
-    lv_cfg.task_min_delay_ms = 2;
-    lv_cfg.task_max_delay_ms = 8;
-    ESP_ERROR_CHECK(esp_lv_adapter_init(&lv_cfg));
-
-    esp_lcd_panel_handle_t panel = NULL;
-    esp_lcd_panel_io_handle_t io = NULL;
-    const bsp_display_config_t disp_cfg = {
-        .max_transfer_sz = BSP_LCD_H_RES * 60 * sizeof(uint16_t),
-    };
-    ESP_ERROR_CHECK(bsp_display_new(&disp_cfg, &panel, &io));
-
-    /* Double buffers in INTERNAL DMA SRAM (3-4x faster than PSRAM draw buffers!) */
-    esp_lv_adapter_display_config_t reg_cfg = {
-        .panel = panel,
-        .panel_io = io,
-        .profile = {
-            .interface = ESP_LV_ADAPTER_PANEL_IF_OTHER,
-            .rotation = ESP_LV_ADAPTER_ROTATE_0,
-            .hor_res = BSP_LCD_H_RES,
-            .ver_res = BSP_LCD_V_RES,
-            .buffer_height = 40,
-            .use_psram = false,
-            .enable_ppa_accel = false,
-            .require_double_buffer = true,
-        },
-        .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
-    };
-    lv_display_t *disp = esp_lv_adapter_register_display(&reg_cfg);
-    if (!disp) return NULL;
-    lv_display_add_event_cb(disp, co5300_rounder_cb, LV_EVENT_INVALIDATE_AREA, NULL);
-
-    /* Capacitive touch with calibrated flags + 24px scroll limit for crisp button taps */
-    bsp_display_cfg_t tcfg = {
-        .lv_adapter_cfg = lv_cfg,
+    bsp_display_cfg_t cfg = {
+        .lv_adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG(),
         .rotation = ESP_LV_ADAPTER_ROTATE_0,
         .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
         .touch_flags = {
@@ -81,17 +35,22 @@ static lv_display_t *start_fast_display(void)
             .mirror_y = 1,
         },
     };
-    esp_lcd_touch_handle_t tp = NULL;
-    ESP_ERROR_CHECK(bsp_touch_new(&tcfg, &tp));
-    const esp_lv_adapter_touch_config_t touch_cfg = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(disp, tp);
-    lv_indev_t *indev = esp_lv_adapter_register_touch(&touch_cfg);
+    cfg.lv_adapter_cfg.task_stack_size = 10 * 1024;
+    cfg.lv_adapter_cfg.task_priority = 6;
+    cfg.lv_adapter_cfg.task_core_id = 1;
+    cfg.lv_adapter_cfg.task_min_delay_ms = 2;
+    cfg.lv_adapter_cfg.task_max_delay_ms = 8;
+
+    lv_display_t *disp = bsp_display_start_with_config(&cfg);
+    if (!disp) return NULL;
+
+    lv_indev_t *indev = bsp_display_get_input_dev();
     if (indev) {
         lv_indev_set_scroll_limit(indev, 24);
         lv_indev_set_scroll_throw(indev, 16);
     }
 
     bsp_display_brightness_set(82);
-    ESP_ERROR_CHECK(esp_lv_adapter_start());
     return disp;
 }
 
