@@ -15,6 +15,7 @@
 
 #include "nezu_proto.h"
 #include "nezu_pmu.h"
+#include "nezu_buttons.h"
 #include "nezu_audio.h"
 #include "nezu_transport.h"
 #include "nezu_ui.h"
@@ -176,6 +177,22 @@ static void cb_reboot(void)
     esp_restart();
 }
 
+static void cb_power_off(void)
+{
+    nezu_power_info_t pwr;
+    if (nezu_pmu_read(&pwr) == ESP_OK && pwr.bat_connected && !pwr.vbus_connected) {
+        bsp_display_brightness_set(0);
+        nezu_pmu_power_off();
+    } else {
+        esp_restart();
+    }
+}
+
+static void on_hw_button(nezu_hw_btn_t btn, nezu_btn_evt_t evt)
+{
+    nezu_ui_post_hw_button((int)btn, (int)evt);
+}
+
 /* ==================== Host -> Device Dispatch ==================== */
 static nezu_ai_state_t parse_ai_state(const char *s)
 {
@@ -193,6 +210,23 @@ static void on_host_frame(uint8_t msg_type, uint8_t seq, const uint8_t *payload,
 
     if (msg_type == NEZU_MSG_AUDIO_SPECTRUM) {
         if (len >= NEZU_SPECTRUM_BARS) nezu_ui_post_spectrum(payload);
+        return;
+    }
+
+    if (msg_type == NEZU_MSG_ART_CHUNK) {
+        if (len >= 6) {
+            uint16_t gen = (uint16_t)(payload[0] | ((uint16_t)payload[1] << 8));
+            uint16_t off = (uint16_t)(payload[2] | ((uint16_t)payload[3] << 8));
+            uint16_t cnt = (uint16_t)(payload[4] | ((uint16_t)payload[5] << 8));
+            if ((size_t)(6 + cnt * 2) <= len) {
+                nezu_ui_post_art_chunk(gen, off, cnt, (const uint16_t *)(payload + 6));
+            }
+        }
+        return;
+    }
+
+    if (msg_type == NEZU_MSG_ART_CLEAR) {
+        nezu_ui_post_art_clear();
         return;
     }
 
@@ -378,6 +412,7 @@ void app_main(void)
         .on_device_vol_changed = cb_device_vol,
         .on_wifi_toggled = cb_wifi_toggle,
         .on_reboot = cb_reboot,
+        .on_power_off = cb_power_off,
     };
 
     if (disp) {
@@ -385,6 +420,7 @@ void app_main(void)
         ESP_ERROR_CHECK(esp_lv_adapter_start());
     }
 
+    nezu_buttons_init(on_hw_button);
     nezu_transport_init(on_host_frame);
 
     xTaskCreatePinnedToCore(telemetry_task, "nezu_telem", 4096, NULL, 3, NULL, 0);

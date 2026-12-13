@@ -3,6 +3,7 @@ idf_component_register(
         "main.c"
         "nezu_proto.c"
         "nezu_pmu.c"
+        "nezu_buttons.c"
         "nezu_audio.c"
         "nezu_transport.c"
         "nezu_ui.c"

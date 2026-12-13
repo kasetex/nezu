@@ -18,9 +18,11 @@ High-speed CRC-16 binary framed protocol used identically over **USB-Serial/JTAG
 ### Host -> Device (`0x01..=0x3F`)
 | ID | Name | Payload |
 | --- | --- | --- |
-| `0x01` | `MSG_PING` | JSON `{"time":"00:15"}` |
-| `0x10` | `MSG_AUDIO_META` | JSON `{"title":"...","artist":"...","app":"...","playing":true,"vol":65,"muted":false}` |
+| `0x01` | `MSG_PING` | JSON `{"time":"00:15","date":"Sunday, December 13"}` |
+| `0x10` | `MSG_AUDIO_META` | JSON `{"has_media":true,"title":"...","artist":"...","album":"...","app":"...","playing":true,"pos_s":62,"len_s":243,"vol":65,"muted":false}` |
 | `0x11` | `MSG_AUDIO_SPECTRUM` | Raw 16 bytes (`uint8_t[16]`, values `0..=255`) |
+| `0x12` | `MSG_ART_CHUNK` | Raw binary: `uint16_t gen_le`, `uint16_t offset_px_le`, `uint16_t count_px_le`, + `count_px` LE RGB565 pixels (`160x160`) |
+| `0x13` | `MSG_ART_CLEAR` | Empty payload — clears album art & restores default ambient gradient |
 | `0x20` | `MSG_NOTIF_PUSH` | JSON `{"id":1,"app":"Discord","title":"...","body":"...","time":"00:15","urgency":1}` |
 | `0x21` | `MSG_NOTIF_DISMISS` | JSON `{"id":1}` (`0` clears all) |
 | `0x30` | `MSG_AI_STATE` | JSON `{"assistant":"claude","state":"idle\|listening\|thinking\|speaking\|error","transcript":"...","reply":"..."}` |

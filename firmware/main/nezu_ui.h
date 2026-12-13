@@ -12,6 +12,8 @@ extern "C" {
 #define NEZU_SPECTRUM_BARS 16
 #define NEZU_MAX_NOTIFS    12
 #define NEZU_MAX_CONVS     8
+#define NEZU_ART_DIM       160
+#define NEZU_ART_PIXELS    (NEZU_ART_DIM * NEZU_ART_DIM)
 
 typedef enum {
     NEZU_AI_IDLE = 0,
@@ -37,6 +39,7 @@ typedef struct {
     void (*on_device_vol_changed)(int percent);
     void (*on_wifi_toggled)(bool enable);
     void (*on_reboot)(void);
+    void (*on_power_off)(void);
 } nezu_ui_callbacks_t;
 
 void nezu_ui_init(const nezu_ui_callbacks_t *cbs);
@@ -48,6 +51,9 @@ void nezu_ui_post_audio_meta(bool has_media, const char *title, const char *arti
                              const char *album, const char *app, bool playing,
                              int pos_s, int len_s, int vol, bool muted);
 void nezu_ui_post_spectrum(const uint8_t bars[NEZU_SPECTRUM_BARS]);
+void nezu_ui_post_art_chunk(uint16_t gen, uint16_t offset_px, uint16_t count_px, const uint16_t *pixels);
+void nezu_ui_post_art_clear(void);
+void nezu_ui_post_hw_button(int btn, int evt);
 void nezu_ui_post_notif(uint32_t id, const char *app, const char *title,
                         const char *body, const char *time_str, int urgency);
 void nezu_ui_post_notif_dismiss(uint32_t id);

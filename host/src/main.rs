@@ -9,10 +9,11 @@ use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::os::unix::fs::OpenOptionsExt;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::ai::{handle_conv_list_req, handle_voice_ctrl, SharedVoice, VoiceSession};
 use crate::config::{auto_detect_esp32_port, NezuConfig};
@@ -49,6 +50,32 @@ impl Args {
 
 type SinkList = Arc<Mutex<Vec<SyncSender<Vec<u8>>>>>;
 
+fn write_all_nonblock(port: &mut std::fs::File, mut data: &[u8]) -> std::io::Result<()> {
+    let deadline = Instant::now() + Duration::from_millis(600);
+    while !data.is_empty() {
+        match port.write(data) {
+            Ok(0) => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::WriteZero,
+                    "serial write zero",
+                ))
+            }
+            Ok(n) => data = &data[n..],
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::Interrupted =>
+            {
+                if Instant::now() >= deadline {
+                    return Ok(());
+                }
+                thread::sleep(Duration::from_millis(1));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
 fn main() {
     let args = Args::parse();
     let cfg = NezuConfig::load_or_create();
@@ -62,6 +89,7 @@ fn main() {
     let (out_tx, out_rx) = mpsc::sync_channel::<(u8, Vec<u8>)>(256);
     let (in_tx, in_rx) = mpsc::sync_channel::<Frame>(256);
     let sinks: SinkList = Arc::new(Mutex::new(Vec::new()));
+    let link_gen = Arc::new(AtomicU64::new(0));
 
     // Frame encoder & fan-out to all active links (USB-C + Wi-Fi TCP)
     {
@@ -83,7 +111,7 @@ fn main() {
 
     // Spawn high-speed host producers
     audio::spawn_spectrum_thread(out_tx.clone());
-    audio::spawn_media_meta_thread(out_tx.clone());
+    audio::spawn_media_meta_thread(out_tx.clone(), link_gen.clone());
     notifications::spawn_notifications_thread(out_tx.clone(), tz_offset);
 
     // Zero-subprocess clock heartbeat + cached date string (2s)
@@ -111,6 +139,7 @@ fn main() {
         let port_override = args.port.clone().or_else(|| cfg.serial_port.clone());
         let sinks = sinks.clone();
         let in_tx = in_tx.clone();
+        let link_gen = link_gen.clone();
         thread::spawn(move || loop {
             let Some(port_path) = port_override.clone().or_else(auto_detect_esp32_port) else {
                 thread::sleep(Duration::from_secs(2));
@@ -136,6 +165,7 @@ fn main() {
             if let Ok(mut list) = sinks.lock() {
                 list.push(tx_wire);
             }
+            link_gen.fetch_add(1, Ordering::Relaxed);
 
             let mut parser = FrameParser::new();
             let mut buf = [0u8; 2048];
@@ -143,11 +173,9 @@ fn main() {
             loop {
                 let mut err_hit = false;
                 while let Ok(wire) = rx_wire.try_recv() {
-                    if let Err(e) = port.write_all(&wire) {
-                        if e.kind() != std::io::ErrorKind::WouldBlock {
-                            err_hit = true;
-                            break;
-                        }
+                    if let Err(_) = write_all_nonblock(&mut port, &wire) {
+                        err_hit = true;
+                        break;
                     }
                 }
                 if err_hit {
@@ -183,6 +211,7 @@ fn main() {
         let bind_addr = args.tcp.clone().unwrap_or_else(|| cfg.tcp_bind.clone());
         let sinks = sinks.clone();
         let in_tx = in_tx.clone();
+        let link_gen = link_gen.clone();
         thread::spawn(move || {
             let Ok(listener) = TcpListener::bind(&bind_addr) else {
                 eprintln!("[nezu] TCP bind failed on {}", bind_addr);
@@ -200,6 +229,7 @@ fn main() {
                 if let Ok(mut list) = sinks.lock() {
                     list.push(tx_wire);
                 }
+                link_gen.fetch_add(1, Ordering::Relaxed);
 
                 thread::spawn(move || {
                     while let Ok(wire) = rx_wire.recv() {

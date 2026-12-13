@@ -17,6 +17,8 @@ extern "C" {
 #define NEZU_MSG_PING           0x01
 #define NEZU_MSG_AUDIO_META     0x10
 #define NEZU_MSG_AUDIO_SPECTRUM 0x11
+#define NEZU_MSG_ART_CHUNK      0x12
+#define NEZU_MSG_ART_CLEAR      0x13
 #define NEZU_MSG_NOTIF_PUSH     0x20
 #define NEZU_MSG_NOTIF_DISMISS  0x21
 #define NEZU_MSG_AI_STATE       0x30

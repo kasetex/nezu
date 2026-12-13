@@ -6,6 +6,8 @@ pub const MAX_PAYLOAD: usize = 4096;
 pub const MSG_PING: u8 = 0x01;
 pub const MSG_AUDIO_META: u8 = 0x10;
 pub const MSG_AUDIO_SPECTRUM: u8 = 0x11;
+pub const MSG_ART_CHUNK: u8 = 0x12;
+pub const MSG_ART_CLEAR: u8 = 0x13;
 pub const MSG_NOTIF_PUSH: u8 = 0x20;
 #[allow(dead_code)]
 pub const MSG_NOTIF_DISMISS: u8 = 0x21;
