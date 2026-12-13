@@ -231,11 +231,10 @@ static void add_glass_specular_glint(lv_obj_t *card, int width_px)
 {
     lv_obj_t *glint = lv_obj_create(card);
     lv_obj_remove_style_all(glint);
-    lv_obj_set_size(glint, width_px, 2);
+    lv_obj_set_size(glint, width_px, 1);
     lv_obj_align(glint, LV_ALIGN_TOP_MID, 0, -13);
     lv_obj_set_style_bg_color(glint, COL_SPECULAR, 0);
-    lv_obj_set_style_bg_opa(glint, LV_OPA_50, 0);
-    lv_obj_set_style_radius(glint, 1, 0);
+    lv_obj_set_style_bg_opa(glint, 160, 0);
     lv_obj_remove_flag(glint, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(glint, LV_OBJ_FLAG_IGNORE_LAYOUT);
 }
@@ -1284,25 +1283,29 @@ static void ui_tick_cb(lv_timer_t *t)
 {
     (void)t;
 
-    /* 1. Animate 16-band spectrum ONLY when Audio tile is visible (zero wasted CPU!) */
+    /* 1. Animate 16-band spectrum ONLY when Audio tile is visible */
     if (s_active_tile == 0) {
+        static uint8_t idle_phase = 0;
+        idle_phase++;
         bool moved = false;
         for (int i = 0; i < NEZU_SPECTRUM_BARS; i++) {
-            uint8_t tgt = s_spec_target[i];
+            /* Gentle living glass baseline when PC is silent */
+            uint8_t floor_v = (uint8_t)(10 + (((idle_phase >> 2) + i * 3) & 7));
+            uint8_t tgt = s_spec_target[i] > floor_v ? s_spec_target[i] : floor_v;
             uint8_t old = s_spec_cur[i];
             if (tgt > old) {
                 s_spec_cur[i] = (uint8_t)((old + (uint16_t)tgt * 3) / 4);
-            } else if (old > 6) {
+            } else if (old > floor_v + 4) {
                 s_spec_cur[i] = (uint8_t)(old - 5);
             } else {
-                s_spec_cur[i] = 4;
+                s_spec_cur[i] = floor_v;
             }
             if (s_spec_cur[i] >= s_spec_peak[i]) {
                 s_spec_peak[i] = s_spec_cur[i];
-            } else if (s_spec_peak[i] > 3) {
+            } else if (s_spec_peak[i] > floor_v + 2) {
                 s_spec_peak[i] = (uint8_t)(s_spec_peak[i] - 2);
             }
-            if (s_spec_cur[i] != old || s_spec_peak[i] > 4) moved = true;
+            if (s_spec_cur[i] != old || s_spec_peak[i] > floor_v + 2) moved = true;
         }
         if (moved) lv_obj_invalidate(s_spec_view);
     }
@@ -1550,6 +1553,7 @@ void nezu_ui_init(const nezu_ui_callbacks_t *cbs)
 
     /* 30 Hz lock-free UI consumer + smooth spectrum tick */
     lv_timer_create(ui_tick_cb, 33, NULL);
+    lv_obj_invalidate(scr);
 }
 
 /* ============================================================================

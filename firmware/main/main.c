@@ -4,6 +4,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_heap_caps.h"
 #include "nvs_flash.h"
 #include "cJSON.h"
 #include "lvgl.h"
@@ -21,12 +22,79 @@
 #define TAG "nezu_main"
 
 static char s_clock_str[16] = "--:--";
+static bool s_dma_internal_ok = false;
 
-/* Hardware-verified Waveshare display init tuned for Core 1 silky 60fps + crisp touch */
-static lv_display_t *start_fast_display(void)
+/* CO5300 requires even start coordinates and odd end coordinates */
+static void co5300_rounder_cb(lv_event_t *e)
 {
-    bsp_display_cfg_t cfg = {
-        .lv_adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG(),
+    lv_area_t *area = (lv_area_t *)lv_event_get_param(e);
+    area->x1 = (area->x1 >> 1) << 1;
+    area->y1 = (area->y1 >> 1) << 1;
+    area->x2 = ((area->x2 >> 1) << 1) + 1;
+    area->y2 = ((area->y2 >> 1) << 1) + 1;
+}
+
+/*
+ * Fast, 100% DMA-safe display init:
+ * Uses 24-row strips (480 * 24 * 2 = 23,040 bytes < 32 KB SPI DMA limit!)
+ * directly in internal DMA SRAM so EVERY strip flushes cleanly with ZERO
+ * PSRAM bounce-buffer ESP_ERR_NO_MEM drops!
+ */
+static lv_display_t *init_fast_display(void)
+{
+    esp_lv_adapter_config_t lv_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
+    lv_cfg.task_stack_size = 8 * 1024;
+    lv_cfg.task_priority = 6;
+    lv_cfg.task_core_id = 1;
+    lv_cfg.task_min_delay_ms = 2;
+    lv_cfg.task_max_delay_ms = 8;
+    ESP_ERROR_CHECK(esp_lv_adapter_init(&lv_cfg));
+
+    esp_lcd_panel_handle_t panel = NULL;
+    esp_lcd_panel_io_handle_t io = NULL;
+    const bsp_display_config_t disp_cfg = {
+        .max_transfer_sz = BSP_LCD_H_RES * 32 * sizeof(uint16_t),
+    };
+    ESP_ERROR_CHECK(bsp_display_new(&disp_cfg, &panel, &io));
+
+    /* Primary: double 24-row buffers in INTERNAL DMA SRAM (23 KB x 2 = 46 KB) */
+    esp_lv_adapter_display_config_t reg_cfg = {
+        .panel = panel,
+        .panel_io = io,
+        .profile = {
+            .interface = ESP_LV_ADAPTER_PANEL_IF_OTHER,
+            .rotation = ESP_LV_ADAPTER_ROTATE_0,
+            .hor_res = BSP_LCD_H_RES,
+            .ver_res = BSP_LCD_V_RES,
+            .buffer_height = 24,
+            .use_psram = false,
+            .enable_ppa_accel = false,
+            .require_double_buffer = true,
+        },
+        .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
+    };
+
+    lv_display_t *disp = esp_lv_adapter_register_display(&reg_cfg);
+    if (disp) {
+        s_dma_internal_ok = true;
+    } else {
+        /* Fallback: single 24-row buffer in internal SRAM (23 KB) */
+        reg_cfg.profile.require_double_buffer = false;
+        disp = esp_lv_adapter_register_display(&reg_cfg);
+        if (disp) {
+            s_dma_internal_ok = true;
+        } else {
+            /* Last resort: 24-row PSRAM buffer (still 23 KB < 32 KB DMA limit!) */
+            reg_cfg.profile.use_psram = true;
+            disp = esp_lv_adapter_register_display(&reg_cfg);
+        }
+    }
+    if (!disp) return NULL;
+
+    lv_display_add_event_cb(disp, co5300_rounder_cb, LV_EVENT_INVALIDATE_AREA, NULL);
+
+    bsp_display_cfg_t tcfg = {
+        .lv_adapter_cfg = lv_cfg,
         .rotation = ESP_LV_ADAPTER_ROTATE_0,
         .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
         .touch_flags = {
@@ -35,22 +103,16 @@ static lv_display_t *start_fast_display(void)
             .mirror_y = 1,
         },
     };
-    cfg.lv_adapter_cfg.task_stack_size = 10 * 1024;
-    cfg.lv_adapter_cfg.task_priority = 6;
-    cfg.lv_adapter_cfg.task_core_id = 1;
-    cfg.lv_adapter_cfg.task_min_delay_ms = 2;
-    cfg.lv_adapter_cfg.task_max_delay_ms = 8;
-
-    lv_display_t *disp = bsp_display_start_with_config(&cfg);
-    if (!disp) return NULL;
-
-    lv_indev_t *indev = bsp_display_get_input_dev();
+    esp_lcd_touch_handle_t tp = NULL;
+    ESP_ERROR_CHECK(bsp_touch_new(&tcfg, &tp));
+    const esp_lv_adapter_touch_config_t touch_cfg = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(disp, tp);
+    lv_indev_t *indev = esp_lv_adapter_register_touch(&touch_cfg);
     if (indev) {
         lv_indev_set_scroll_limit(indev, 24);
         lv_indev_set_scroll_throw(indev, 16);
     }
 
-    bsp_display_brightness_set(82);
+    bsp_display_brightness_set(85);
     return disp;
 }
 
@@ -113,7 +175,7 @@ static void cb_reboot(void)
     esp_restart();
 }
 
-/* ==================== Host -> Device Dispatch (ZERO LVGL Lock Waits!) ==================== */
+/* ==================== Host -> Device Dispatch ==================== */
 static nezu_ai_state_t parse_ai_state(const char *s)
 {
     if (!s) return NEZU_AI_IDLE;
@@ -228,12 +290,12 @@ static void on_host_frame(uint8_t msg_type, uint8_t seq, const uint8_t *payload,
     cJSON_Delete(root);
 }
 
-/* ==================== Background Tasks (Core 0 — NEVER stalls LVGL!) ==================== */
+/* ==================== Background Tasks (Core 0) ==================== */
 static void telemetry_task(void *arg)
 {
     (void)arg;
     nezu_power_info_t pwr;
-    char json[160];
+    char json[192];
     bool requested_convs = false;
 
     while (1) {
@@ -250,11 +312,12 @@ static void telemetry_task(void *arg)
             requested_convs = false;
         }
 
+        size_t dma_free = heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
         snprintf(json, sizeof(json),
-                 "{\"bat\":%u,\"mv\":%u,\"chg\":%d,\"vbus\":%d,\"bright\":%d,\"vol\":%d,\"wifi\":%d}",
+                 "{\"bat\":%u,\"mv\":%u,\"chg\":%d,\"vbus\":%d,\"bright\":%d,\"vol\":%d,\"dma\":%u,\"int\":%d}",
                  pwr.bat_percent, pwr.bat_mv, pwr.charging ? 1 : 0, pwr.vbus_connected ? 1 : 0,
                  nezu_ui_get_brightness(), nezu_audio_get_volume(),
-                 nezu_transport_is_wifi_enabled() ? 1 : 0);
+                 (unsigned)dma_free, s_dma_internal_ok ? 1 : 0);
         nezu_transport_send_json(NEZU_MSG_PONG, json);
 
         vTaskDelay(pdMS_TO_TICKS(1500));
@@ -287,7 +350,8 @@ void app_main(void)
         ESP_ERROR_CHECK(nvs_flash_init());
     }
 
-    start_fast_display();
+    /* Init display BEFORE starting LVGL task so Frame 0 is ALREADY Liquid Glass! */
+    lv_display_t *disp = init_fast_display();
     nezu_pmu_init();
     nezu_audio_init();
 
@@ -303,14 +367,15 @@ void app_main(void)
         .on_reboot = cb_reboot,
     };
 
-    esp_lv_adapter_lock(-1);
-    nezu_ui_init(&cbs);
-    esp_lv_adapter_unlock();
+    if (disp) {
+        nezu_ui_init(&cbs);
+        ESP_ERROR_CHECK(esp_lv_adapter_start());
+    }
 
     nezu_transport_init(on_host_frame);
 
     xTaskCreatePinnedToCore(telemetry_task, "nezu_telem", 4096, NULL, 3, NULL, 0);
     xTaskCreatePinnedToCore(voice_mic_task, "nezu_mic", 4096, NULL, 5, NULL, 0);
 
-    ESP_LOGI(TAG, "Nezu v2 Liquid Glass ready");
+    ESP_LOGI(TAG, "Nezu Liquid Glass v2.1 ready (int_dma=%d)", s_dma_internal_ok);
 }

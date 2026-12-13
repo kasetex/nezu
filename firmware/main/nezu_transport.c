@@ -6,6 +6,7 @@
 #include "freertos/semphr.h"
 #include "driver/usb_serial_jtag.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "esp_event.h"
@@ -21,7 +22,7 @@
 static SemaphoreHandle_t s_tx_mutex = NULL;
 static nezu_frame_cb_t s_user_cb = NULL;
 static uint8_t s_tx_seq = 0;
-static uint8_t s_tx_buf[NEZU_MAX_PAYLOAD + NEZU_FRAME_OVERHEAD];
+static uint8_t *s_tx_buf = NULL; /* Allocated in PSRAM to save internal DMA SRAM */
 
 static volatile int64_t s_last_usb_rx_ms = 0;
 static volatile int64_t s_last_wifi_rx_ms = 0;
@@ -54,14 +55,16 @@ static void on_wifi_frame(uint8_t msg_type, uint8_t seq, const uint8_t *payload,
 
 static void usb_rx_task(void *arg)
 {
-    static nezu_parser_t parser;
-    static uint8_t rx[512];
-    nezu_parser_init(&parser, on_usb_frame);
+    (void)arg;
+    nezu_parser_t *parser = (nezu_parser_t *)heap_caps_calloc(1, sizeof(nezu_parser_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    uint8_t *rx = (uint8_t *)heap_caps_malloc(512, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!parser || !rx) vTaskDelete(NULL);
+    nezu_parser_init(parser, on_usb_frame);
 
     while (1) {
-        int n = usb_serial_jtag_read_bytes(rx, sizeof(rx), pdMS_TO_TICKS(20));
+        int n = usb_serial_jtag_read_bytes(rx, 512, pdMS_TO_TICKS(20));
         if (n > 0) {
-            nezu_parser_feed(&parser, rx, (size_t)n);
+            nezu_parser_feed(parser, rx, (size_t)n);
         }
     }
 }
@@ -129,9 +132,11 @@ static void wifi_start_if_needed(void)
 
 static void wifi_tcp_task(void *arg)
 {
-    static nezu_parser_t parser;
-    static uint8_t rx[512];
-    nezu_parser_init(&parser, on_wifi_frame);
+    (void)arg;
+    nezu_parser_t *parser = (nezu_parser_t *)heap_caps_calloc(1, sizeof(nezu_parser_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    uint8_t *rx = (uint8_t *)heap_caps_malloc(512, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!parser || !rx) vTaskDelete(NULL);
+    nezu_parser_init(parser, on_wifi_frame);
 
     while (1) {
         if (!s_wifi_enabled || !s_wifi_connected || s_host_ip[0] == '\0') {
@@ -166,9 +171,9 @@ static void wifi_tcp_task(void *arg)
         ESP_LOGI(TAG, "TCP linked to %s:%u", s_host_ip, s_host_port);
 
         while (s_wifi_enabled && s_wifi_connected) {
-            int n = recv(sock, rx, sizeof(rx), 0);
+            int n = recv(sock, rx, 512, 0);
             if (n > 0) {
-                nezu_parser_feed(&parser, rx, (size_t)n);
+                nezu_parser_feed(parser, rx, (size_t)n);
             } else if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) {
                 break;
             }
@@ -186,9 +191,12 @@ esp_err_t nezu_transport_init(nezu_frame_cb_t on_frame)
     s_tx_mutex = xSemaphoreCreateMutex();
     if (!s_tx_mutex) return ESP_ERR_NO_MEM;
 
+    s_tx_buf = (uint8_t *)heap_caps_malloc(NEZU_MAX_PAYLOAD + NEZU_FRAME_OVERHEAD, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_tx_buf) return ESP_ERR_NO_MEM;
+
     usb_serial_jtag_driver_config_t usb_cfg = {
-        .rx_buffer_size = 8192,
-        .tx_buffer_size = 8192,
+        .rx_buffer_size = 2048,
+        .tx_buffer_size = 2048,
     };
     esp_err_t err = usb_serial_jtag_driver_install(&usb_cfg);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
@@ -213,7 +221,8 @@ esp_err_t nezu_transport_send(uint8_t msg_type, const uint8_t *payload, uint16_t
         return ESP_ERR_TIMEOUT;
     }
 
-    size_t frame_len = nezu_encode_frame(s_tx_buf, sizeof(s_tx_buf), msg_type, s_tx_seq++, payload, len);
+    size_t frame_len = nezu_encode_frame(s_tx_buf, NEZU_MAX_PAYLOAD + NEZU_FRAME_OVERHEAD,
+                                         msg_type, s_tx_seq++, payload, len);
     esp_err_t ret = ESP_FAIL;
 
     if (frame_len > 0) {
