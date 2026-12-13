@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export IDF_PATH="/home/kasey/esp/esp-idf"
-export ESP_IDF_VERSION="5.5.0"
-export IDF_PYTHON_ENV_PATH="/home/kasey/.espressif/python_env/idf5.4_py3.12_env"
-touch /home/kasey/.espressif/espidf.constraints.v5.5.txt
-echo "5.5" > "$IDF_PYTHON_ENV_PATH/idf_version.txt"
-export PATH="$IDF_PYTHON_ENV_PATH/bin:$IDF_PATH/tools:$PATH"
-for d in /home/kasey/.espressif/tools/*/*/bin /home/kasey/.espressif/tools/*/*/*/bin; do
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+export IDF_PATH="${IDF_PATH:-$HOME/esp/esp-idf}"
+export ESP_IDF_VERSION="${ESP_IDF_VERSION:-5.5.0}"
+if [ -z "${IDF_PYTHON_ENV_PATH:-}" ]; then
+    IDF_PYTHON_ENV_PATH=$(ls -d "$HOME"/.espressif/python_env/idf*_env 2>/dev/null | head -n 1 || true)
+    export IDF_PYTHON_ENV_PATH
+fi
+[ -d "$HOME/.espressif" ] && touch "$HOME/.espressif/espidf.constraints.v5.5.txt"
+[ -n "${IDF_PYTHON_ENV_PATH:-}" ] && export PATH="$IDF_PYTHON_ENV_PATH/bin:$PATH"
+export PATH="$IDF_PATH/tools:$PATH"
+for d in "$HOME"/.espressif/tools/*/*/bin "$HOME"/.espressif/tools/*/*/*/bin; do
     [ -d "$d" ] && export PATH="$d:$PATH"
 done
-cd /home/kasey/Projects/nezu/firmware
+cd "$REPO_DIR/firmware"
 [ -d build ] || idf.py set-target esp32s3
 idf.py build

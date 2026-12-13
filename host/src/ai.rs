@@ -139,7 +139,7 @@ fn format_age(modified: SystemTime) -> String {
 
 /// Discover real Claude Code sessions from ~/.claude/projects/*/*.jsonl
 fn discover_claude_convs() -> Vec<ConvEntry> {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/kasey".into());
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
     let root = PathBuf::from(home).join(".claude/projects");
     let mut found: Vec<(SystemTime, ConvEntry)> = Vec::new();
 
@@ -193,7 +193,7 @@ fn extract_claude_first_prompt(path: &Path) -> Option<String> {
 
 /// Discover real Codex sessions from ~/.codex/sessions/YYYY/MM/DD/rollout-*-<uuid>.jsonl*
 fn discover_codex_convs() -> Vec<ConvEntry> {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/kasey".into());
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
     let root = PathBuf::from(home).join(".codex/sessions");
     let mut found: Vec<(SystemTime, ConvEntry)> = Vec::new();
     walk_codex_dir(&root, &mut found, 0);
@@ -282,7 +282,7 @@ fn discover_antigravity_convs() -> Vec<ConvEntry> {
     }
 
     // Fallback: scan ~/.gemini/antigravity/brain/<uuid>
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/kasey".into());
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
     let root = PathBuf::from(home).join(".gemini/antigravity/brain");
     let mut found: Vec<(SystemTime, ConvEntry)> = Vec::new();
     if let Ok(entries) = fs::read_dir(&root) {

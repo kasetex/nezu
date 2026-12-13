@@ -153,16 +153,22 @@ fn send_art_chunks(tx: &SyncSender<(u8, Vec<u8>)>, gen: u16, rgb565: &[u8]) {
 }
 
 fn find_art_helper() -> String {
-    let candidates = [
-        "/home/kasey/Projects/nezu/scripts/nezu-art.py",
-        "scripts/nezu-art.py",
-    ];
-    for p in candidates {
-        if Path::new(p).exists() {
-            return p.to_string();
+    let mut candidates = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(repo) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).and_then(|p| p.parent()) {
+            candidates.push(repo.join("scripts/nezu-art.py").to_string_lossy().to_string());
         }
     }
-    candidates[0].to_string()
+    if let Ok(home) = std::env::var("HOME") {
+        candidates.push(format!("{}/Projects/nezu/scripts/nezu-art.py", home));
+    }
+    candidates.push("scripts/nezu-art.py".to_string());
+    for p in &candidates {
+        if Path::new(p).exists() {
+            return p.clone();
+        }
+    }
+    "scripts/nezu-art.py".to_string()
 }
 
 fn fetch_art_rgb565(url: &str) -> Option<Vec<u8>> {

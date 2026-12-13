@@ -4,7 +4,6 @@
 - **Board:** Waveshare `ESP32-S3-Touch-AMOLED-2.16`
 - **Chip:** ESP32-S3 (QFN56, rev v0.2), 240 MHz dual-core LX7
 - **Memory:** 16 MB Quad Flash (`0x20:0x4018`), 8 MB OPI PSRAM
-- **MAC:** `44:bd:8d:79:26:18`
 
 ## Saved Files
 - `stock-header-64k.bin` — Direct dump of `0x00000000`–`0x00010000` (bootloader, partition table, NVS, otadata, phy_init) read from `/dev/ttyACM1`.

@@ -1,4 +1,4 @@
-#!/home/kasey/.local/share/nezu-stt/bin/python
+#!/usr/bin/env python3
 """Fast local speech-to-text helper for nezu-daemon using faster-whisper."""
 import sys
 from faster_whisper import WhisperModel

@@ -16,7 +16,7 @@ pub struct NezuConfig {
 
 impl Default for NezuConfig {
     fn default() -> Self {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/kasey".into());
+        let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
         Self {
             serial_port: None,
             tcp_bind: "0.0.0.0:7842".to_string(),

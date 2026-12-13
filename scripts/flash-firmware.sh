@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${1:-}"
 if [ -z "$PORT" ]; then
     PORT=$(ls /dev/serial/by-id/usb-Espressif_* 2>/dev/null | head -n 1 || true)
     [ -z "$PORT" ] && PORT="/dev/ttyACM0"
 fi
-PY="/home/kasey/.espressif/python_env/idf5.4_py3.12_env/bin/python"
-BUILD_DIR="/home/kasey/Projects/nezu/firmware/build"
+PY="${ESPTOOL_PYTHON:-$(ls "$HOME"/.espressif/python_env/idf*_env/bin/python 2>/dev/null | head -n 1 || echo python3)}"
+BUILD_DIR="$REPO_DIR/firmware/build"
 CHUNK_DIR="/tmp/nezu-flash-chunks"
 rm -rf "$CHUNK_DIR"
 mkdir -p "$CHUNK_DIR"
@@ -31,7 +32,7 @@ flash_with_retry no_reset \
     0x0 "$BUILD_DIR/bootloader/bootloader.bin" \
     0x8000 "$BUILD_DIR/partition_table/partition-table.bin"
 
-# 256KB (0x40000) sector-aligned chunks (~1.1s each, rock-solid over USB-Serial/JTAG)
+# 256KB (0x40000) sector-aligned chunks (~1.1s each, reliable over USB-Serial/JTAG)
 split -b 262144 -d "$BUILD_DIR/nezu_firmware.bin" "$CHUNK_DIR/chunk_"
 
 OFFSET=$((0x10000))
