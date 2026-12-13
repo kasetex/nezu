@@ -1,0 +1,274 @@
+mod ai;
+mod audio;
+mod config;
+mod notifications;
+mod proto;
+
+use serde_json::{json, Value};
+use std::fs::OpenOptions;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::os::unix::fs::OpenOptionsExt;
+use std::sync::mpsc::{self, SyncSender};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use crate::ai::{handle_task_run, handle_voice_ctrl, SharedVoice, VoiceSession};
+use crate::config::{auto_detect_esp32_port, NezuConfig};
+use crate::proto::{
+    encode_frame, Frame, FrameParser, MSG_MEDIA_CMD, MSG_NOTIF_ACK, MSG_PING, MSG_PONG,
+    MSG_TASKS_LIST, MSG_TASK_RUN, MSG_VOICE_CTRL, MSG_VOICE_PCM_UP,
+};
+
+struct Args {
+    port: Option<String>,
+    tcp: Option<String>,
+}
+
+impl Args {
+    fn parse() -> Self {
+        let mut port = None;
+        let mut tcp = None;
+        let mut it = std::env::args().skip(1);
+        while let Some(arg) = it.next() {
+            match arg.as_str() {
+                "-p" | "--port" => port = it.next(),
+                "--tcp" => tcp = it.next(),
+                "-h" | "--help" => {
+                    println!("Usage: nezu-daemon [--port /dev/ttyACM1] [--tcp 0.0.0.0:7842]");
+                    std::process::exit(0);
+                }
+                _ => {}
+            }
+        }
+        Self { port, tcp }
+    }
+}
+
+fn local_hhmm() -> String {
+    std::process::Command::new("date")
+        .arg("+%H:%M")
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "--:--".into())
+}
+
+type SinkList = Arc<Mutex<Vec<SyncSender<Vec<u8>>>>>;
+
+fn main() {
+    let args = Args::parse();
+    let cfg = NezuConfig::load_or_create();
+    println!(
+        "[nezu] starting daemon (config: {})",
+        NezuConfig::config_path().display()
+    );
+
+    let (out_tx, out_rx) = mpsc::sync_channel::<(u8, Vec<u8>)>(128);
+    let (in_tx, in_rx) = mpsc::sync_channel::<Frame>(128);
+    let sinks: SinkList = Arc::new(Mutex::new(Vec::new()));
+
+    // Frame encoder & fan-out to all active transports (USB-C + Wi-Fi TCP)
+    {
+        let sinks = sinks.clone();
+        thread::spawn(move || {
+            let mut seq: u8 = 0;
+            while let Ok((msg_type, payload)) = out_rx.recv() {
+                let wire = encode_frame(msg_type, seq, &payload);
+                seq = seq.wrapping_add(1);
+                if let Ok(mut list) = sinks.lock() {
+                    list.retain(|s| match s.try_send(wire.clone()) {
+                        Err(mpsc::TrySendError::Disconnected(_)) => false,
+                        _ => true,
+                    });
+                }
+            }
+        });
+    }
+
+    // Spawn host data producers
+    audio::spawn_spectrum_thread(out_tx.clone());
+    audio::spawn_media_meta_thread(out_tx.clone());
+    notifications::spawn_notifications_thread(out_tx.clone());
+
+    // Heartbeat clock + task list sync
+    {
+        let tx = out_tx.clone();
+        let tasks_payload = json!({
+            "tasks": cfg.tasks.iter().map(|t| json!({"id": t.id, "label": t.label})).collect::<Vec<_>>()
+        });
+        thread::spawn(move || {
+            let mut count: u32 = 0;
+            loop {
+                let ping = json!({ "time": local_hhmm() });
+                let _ = tx.try_send((MSG_PING, ping.to_string().into_bytes()));
+                if count % 10 == 0 {
+                    let _ = tx.try_send((MSG_TASKS_LIST, tasks_payload.to_string().into_bytes()));
+                }
+                count = count.wrapping_add(1);
+                thread::sleep(Duration::from_secs(2));
+            }
+        });
+    }
+
+    // USB-C Primary Transport Thread
+    {
+        let port_override = args.port.clone().or_else(|| cfg.serial_port.clone());
+        let sinks = sinks.clone();
+        let in_tx = in_tx.clone();
+        thread::spawn(move || loop {
+            let Some(port_path) = port_override.clone().or_else(auto_detect_esp32_port) else {
+                thread::sleep(Duration::from_secs(2));
+                continue;
+            };
+
+            let _ = std::process::Command::new("stty")
+                .args(["-F", &port_path, "115200", "raw", "-echo", "-echoe", "-echok", "min", "0", "time", "1"])
+                .status();
+
+            let Ok(mut port) = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .custom_flags(0x800) // O_NONBLOCK
+                .open(&port_path)
+            else {
+                thread::sleep(Duration::from_secs(2));
+                continue;
+            };
+            println!("[nezu] USB-C connected on {}", port_path);
+
+            let (tx_wire, rx_wire) = mpsc::sync_channel::<Vec<u8>>(128);
+            if let Ok(mut list) = sinks.lock() {
+                list.push(tx_wire);
+            }
+
+            let mut parser = FrameParser::new();
+            let mut buf = [0u8; 512];
+
+            loop {
+                let mut err_hit = false;
+                while let Ok(wire) = rx_wire.try_recv() {
+                    if let Err(e) = port.write_all(&wire) {
+                        if e.kind() != std::io::ErrorKind::WouldBlock {
+                            err_hit = true;
+                            break;
+                        }
+                    }
+                }
+                if err_hit {
+                    println!("[nezu] USB-C write error, reconnecting...");
+                    break;
+                }
+
+                match port.read(&mut buf) {
+                    Ok(n) if n > 0 => {
+                        for frame in parser.feed(&buf[..n]) {
+                            let _ = in_tx.try_send(frame);
+                        }
+                    }
+                    Ok(_) => thread::sleep(Duration::from_millis(5)),
+                    Err(e)
+                        if e.kind() == std::io::ErrorKind::WouldBlock
+                            || e.kind() == std::io::ErrorKind::TimedOut =>
+                    {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => {
+                        println!("[nezu] USB-C disconnected, retrying...");
+                        break;
+                    }
+                }
+            }
+            thread::sleep(Duration::from_secs(1));
+        });
+    }
+
+    // Wi-Fi TCP Fallback Listener Thread
+    {
+        let bind_addr = args.tcp.clone().unwrap_or_else(|| cfg.tcp_bind.clone());
+        let sinks = sinks.clone();
+        let in_tx = in_tx.clone();
+        thread::spawn(move || {
+            let Ok(listener) = TcpListener::bind(&bind_addr) else {
+                eprintln!("[nezu] TCP bind failed on {}", bind_addr);
+                return;
+            };
+            println!("[nezu] Wi-Fi TCP listener ready on {}", bind_addr);
+            for stream in listener.incoming().flatten() {
+                let addr = stream.peer_addr().ok();
+                println!("[nezu] Wi-Fi client connected: {:?}", addr);
+                let _ = stream.set_nodelay(true);
+                let Ok(mut rd) = stream.try_clone() else { continue };
+                let mut wr = stream;
+
+                let (tx_wire, rx_wire) = mpsc::sync_channel::<Vec<u8>>(128);
+                if let Ok(mut list) = sinks.lock() {
+                    list.push(tx_wire);
+                }
+
+                thread::spawn(move || {
+                    while let Ok(wire) = rx_wire.recv() {
+                        if wr.write_all(&wire).is_err() {
+                            break;
+                        }
+                    }
+                });
+
+                let in_tx = in_tx.clone();
+                thread::spawn(move || {
+                    let mut parser = FrameParser::new();
+                    let mut buf = [0u8; 512];
+                    while let Ok(n) = rd.read(&mut buf) {
+                        if n == 0 {
+                            break;
+                        }
+                        for frame in parser.feed(&buf[..n]) {
+                            let _ = in_tx.try_send(frame);
+                        }
+                    }
+                    println!("[nezu] Wi-Fi client disconnected: {:?}", addr);
+                });
+            }
+        });
+    }
+
+    // Inbound Device -> Host Dispatcher
+    let voice: SharedVoice = Arc::new(Mutex::new(VoiceSession::new()));
+    while let Ok(frame) = in_rx.recv() {
+        match frame.msg_type {
+            MSG_VOICE_PCM_UP => {
+                if let Ok(mut v) = voice.lock() {
+                    if v.active && v.pcm_bytes.len() < 16000 * 2 * 30 {
+                        v.pcm_bytes.extend_from_slice(&frame.payload);
+                    }
+                }
+            }
+            MSG_PONG => {}
+            MSG_MEDIA_CMD => {
+                if let Ok(v) = serde_json::from_slice::<Value>(&frame.payload) {
+                    let cmd = v["cmd"].as_str().unwrap_or("").to_string();
+                    let val = v["val"].as_i64().unwrap_or(0) as i32;
+                    thread::spawn(move || audio::handle_media_cmd(&cmd, val));
+                }
+            }
+            MSG_NOTIF_ACK => {}
+            MSG_VOICE_CTRL => {
+                if let Ok(v) = serde_json::from_slice::<Value>(&frame.payload) {
+                    let cmd = v["cmd"].as_str().unwrap_or("");
+                    let asst = v["assistant"].as_str().unwrap_or("claude");
+                    handle_voice_ctrl(cmd, asst, voice.clone(), cfg.clone(), out_tx.clone());
+                }
+            }
+            MSG_TASK_RUN => {
+                if let Ok(v) = serde_json::from_slice::<Value>(&frame.payload) {
+                    let id = v["id"].as_str().unwrap_or("");
+                    let asst = v["assistant"].as_str().unwrap_or("claude");
+                    handle_task_run(id, asst, cfg.clone(), out_tx.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+}

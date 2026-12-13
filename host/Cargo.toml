@@ -1,0 +1,9 @@
+[package]
+name = "nezu-daemon"
+version = "0.1.0"
+edition = "2021"
+description = "Low-latency Rust host companion daemon for the Nezu ESP32-S3 Liquid Glass display"
+
+[dependencies]
+serde = { version = "=1.0.210", features = ["derive"] }
+serde_json = "=1.0.128"

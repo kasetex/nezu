@@ -1,0 +1,21 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "nezu_proto.c"
+        "nezu_pmu.c"
+        "nezu_audio.c"
+        "nezu_transport.c"
+        "nezu_ui.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        nvs_flash
+        esp_wifi
+        esp_event
+        esp_netif
+        lwip
+        json
+        driver
+        esp_driver_usb_serial_jtag
+        esp_driver_i2c
+        esp_timer
+)
