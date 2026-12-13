@@ -14,11 +14,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use crate::ai::{handle_task_run, handle_voice_ctrl, SharedVoice, VoiceSession};
+use crate::ai::{handle_conv_list_req, handle_voice_ctrl, SharedVoice, VoiceSession};
 use crate::config::{auto_detect_esp32_port, NezuConfig};
+use crate::notifications::{detect_tz_offset_secs, fast_local_hhmm};
 use crate::proto::{
-    encode_frame, Frame, FrameParser, MSG_MEDIA_CMD, MSG_NOTIF_ACK, MSG_PING, MSG_PONG,
-    MSG_TASKS_LIST, MSG_TASK_RUN, MSG_VOICE_CTRL, MSG_VOICE_PCM_UP,
+    encode_frame, Frame, FrameParser, MSG_CONV_LIST_REQ, MSG_MEDIA_CMD, MSG_NOTIF_ACK,
+    MSG_PC_CMD, MSG_PING, MSG_PONG, MSG_VOICE_CTRL, MSG_VOICE_PCM_UP,
 };
 
 struct Args {
@@ -46,31 +47,23 @@ impl Args {
     }
 }
 
-fn local_hhmm() -> String {
-    std::process::Command::new("date")
-        .arg("+%H:%M")
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "--:--".into())
-}
-
 type SinkList = Arc<Mutex<Vec<SyncSender<Vec<u8>>>>>;
 
 fn main() {
     let args = Args::parse();
     let cfg = NezuConfig::load_or_create();
+    let tz_offset = detect_tz_offset_secs();
     println!(
-        "[nezu] starting daemon (config: {})",
-        NezuConfig::config_path().display()
+        "[nezu] v2 daemon ready (config: {}, display: {})",
+        NezuConfig::config_path().display(),
+        cfg.display_env
     );
 
-    let (out_tx, out_rx) = mpsc::sync_channel::<(u8, Vec<u8>)>(128);
-    let (in_tx, in_rx) = mpsc::sync_channel::<Frame>(128);
+    let (out_tx, out_rx) = mpsc::sync_channel::<(u8, Vec<u8>)>(256);
+    let (in_tx, in_rx) = mpsc::sync_channel::<Frame>(256);
     let sinks: SinkList = Arc::new(Mutex::new(Vec::new()));
 
-    // Frame encoder & fan-out to all active transports (USB-C + Wi-Fi TCP)
+    // Frame encoder & fan-out to all active links (USB-C + Wi-Fi TCP)
     {
         let sinks = sinks.clone();
         thread::spawn(move || {
@@ -88,32 +81,22 @@ fn main() {
         });
     }
 
-    // Spawn host data producers
+    // Spawn high-speed host producers
     audio::spawn_spectrum_thread(out_tx.clone());
     audio::spawn_media_meta_thread(out_tx.clone());
-    notifications::spawn_notifications_thread(out_tx.clone());
+    notifications::spawn_notifications_thread(out_tx.clone(), tz_offset);
 
-    // Heartbeat clock + task list sync
+    // Zero-subprocess clock heartbeat (2s)
     {
         let tx = out_tx.clone();
-        let tasks_payload = json!({
-            "tasks": cfg.tasks.iter().map(|t| json!({"id": t.id, "label": t.label})).collect::<Vec<_>>()
-        });
-        thread::spawn(move || {
-            let mut count: u32 = 0;
-            loop {
-                let ping = json!({ "time": local_hhmm() });
-                let _ = tx.try_send((MSG_PING, ping.to_string().into_bytes()));
-                if count % 10 == 0 {
-                    let _ = tx.try_send((MSG_TASKS_LIST, tasks_payload.to_string().into_bytes()));
-                }
-                count = count.wrapping_add(1);
-                thread::sleep(Duration::from_secs(2));
-            }
+        thread::spawn(move || loop {
+            let ping = json!({ "time": fast_local_hhmm(tz_offset) });
+            let _ = tx.try_send((MSG_PING, ping.to_string().into_bytes()));
+            thread::sleep(Duration::from_secs(2));
         });
     }
 
-    // USB-C Primary Transport Thread
+    // USB-C Primary Transport Thread (low-latency 2ms poll)
     {
         let port_override = args.port.clone().or_else(|| cfg.serial_port.clone());
         let sinks = sinks.clone();
@@ -125,7 +108,7 @@ fn main() {
             };
 
             let _ = std::process::Command::new("stty")
-                .args(["-F", &port_path, "115200", "raw", "-echo", "-echoe", "-echok", "min", "0", "time", "1"])
+                .args(["-F", &port_path, "115200", "raw", "-echo", "-echoe", "-echok", "min", "0", "time", "0"])
                 .status();
 
             let Ok(mut port) = OpenOptions::new()
@@ -137,15 +120,15 @@ fn main() {
                 thread::sleep(Duration::from_secs(2));
                 continue;
             };
-            println!("[nezu] USB-C connected on {}", port_path);
+            println!("[nezu] USB-C linked on {}", port_path);
 
-            let (tx_wire, rx_wire) = mpsc::sync_channel::<Vec<u8>>(128);
+            let (tx_wire, rx_wire) = mpsc::sync_channel::<Vec<u8>>(256);
             if let Ok(mut list) = sinks.lock() {
                 list.push(tx_wire);
             }
 
             let mut parser = FrameParser::new();
-            let mut buf = [0u8; 512];
+            let mut buf = [0u8; 2048];
 
             loop {
                 let mut err_hit = false;
@@ -168,12 +151,12 @@ fn main() {
                             let _ = in_tx.try_send(frame);
                         }
                     }
-                    Ok(_) => thread::sleep(Duration::from_millis(5)),
+                    Ok(_) => thread::sleep(Duration::from_millis(2)),
                     Err(e)
                         if e.kind() == std::io::ErrorKind::WouldBlock
                             || e.kind() == std::io::ErrorKind::TimedOut =>
                     {
-                        thread::sleep(Duration::from_millis(5));
+                        thread::sleep(Duration::from_millis(2));
                     }
                     Err(_) => {
                         println!("[nezu] USB-C disconnected, retrying...");
@@ -203,7 +186,7 @@ fn main() {
                 let Ok(mut rd) = stream.try_clone() else { continue };
                 let mut wr = stream;
 
-                let (tx_wire, rx_wire) = mpsc::sync_channel::<Vec<u8>>(128);
+                let (tx_wire, rx_wire) = mpsc::sync_channel::<Vec<u8>>(256);
                 if let Ok(mut list) = sinks.lock() {
                     list.push(tx_wire);
                 }
@@ -219,7 +202,7 @@ fn main() {
                 let in_tx = in_tx.clone();
                 thread::spawn(move || {
                     let mut parser = FrameParser::new();
-                    let mut buf = [0u8; 512];
+                    let mut buf = [0u8; 2048];
                     while let Ok(n) = rd.read(&mut buf) {
                         if n == 0 {
                             break;
@@ -239,8 +222,9 @@ fn main() {
     while let Ok(frame) = in_rx.recv() {
         match frame.msg_type {
             MSG_VOICE_PCM_UP => {
+                // Up to 2 minutes (120s) of 16kHz 16-bit mono PCM for long voice prompts!
                 if let Ok(mut v) = voice.lock() {
-                    if v.active && v.pcm_bytes.len() < 16000 * 2 * 30 {
+                    if v.active && v.pcm_bytes.len() < 16000 * 2 * 120 {
                         v.pcm_bytes.extend_from_slice(&frame.payload);
                     }
                 }
@@ -253,19 +237,28 @@ fn main() {
                     thread::spawn(move || audio::handle_media_cmd(&cmd, val));
                 }
             }
+            MSG_PC_CMD => {
+                if let Ok(v) = serde_json::from_slice::<Value>(&frame.payload) {
+                    let cmd = v["cmd"].as_str().unwrap_or("").to_string();
+                    let disp = cfg.display_env.clone();
+                    println!("[nezu] PC command: {}", cmd);
+                    thread::spawn(move || audio::handle_pc_cmd(&cmd, &disp));
+                }
+            }
             MSG_NOTIF_ACK => {}
             MSG_VOICE_CTRL => {
                 if let Ok(v) = serde_json::from_slice::<Value>(&frame.payload) {
                     let cmd = v["cmd"].as_str().unwrap_or("");
                     let asst = v["assistant"].as_str().unwrap_or("claude");
-                    handle_voice_ctrl(cmd, asst, voice.clone(), cfg.clone(), out_tx.clone());
+                    let conv_id = v["conv_id"].as_str().unwrap_or("");
+                    let vmode = v["voice_mode"].as_bool().unwrap_or(true);
+                    handle_voice_ctrl(cmd, asst, conv_id, vmode, voice.clone(), cfg.clone(), out_tx.clone());
                 }
             }
-            MSG_TASK_RUN => {
+            MSG_CONV_LIST_REQ => {
                 if let Ok(v) = serde_json::from_slice::<Value>(&frame.payload) {
-                    let id = v["id"].as_str().unwrap_or("");
-                    let asst = v["assistant"].as_str().unwrap_or("claude");
-                    handle_task_run(id, asst, cfg.clone(), out_tx.clone());
+                    let prov = v["provider"].as_str().unwrap_or("claude");
+                    handle_conv_list_req(prov, out_tx.clone());
                 }
             }
             _ => {}

@@ -1,34 +1,29 @@
 # nezu
 
-Low-latency **Liquid Glass** desktop companion for the **Waveshare ESP32-S3-Touch-AMOLED-2.16** (`480×480` AMOLED, `CO5300` QSPI, `CST9220` touch, `AXP2101` PMU, `ES8311` speaker + `ES7210` dual-mic array).
+60 FPS **Liquid Glass** desktop companion for the **Waveshare ESP32-S3-Touch-AMOLED-2.16** (`480×480` AMOLED, `CO5300` QSPI, `CST9220` touch, `AXP2101` PMU, `ES8311` speaker + `ES7210` dual-mic array).
 
 ## Architecture
 
-- **`firmware/`** — C / ESP-IDF v5.4 + LVGL 9 firmware tuned for dual-core 240 MHz ESP32-S3 + 8 MB Octal PSRAM:
-  1. **Audio Overlay (`esp32-glassui`)** — Now Playing metadata, 16-band real-time PipeWire spectrum visualizer, transport controls, bidirectional PC volume slider.
-  2. **Notifications Overlay** — Live Linux desktop notifications (`org.freedesktop.Notifications`), unread badge, tap-to-dismiss, Clear All.
-  3. **Voice AI & Remote Tasks** — Switch between **Claude CLI**, **Codex**, **Antigravity**, and **Claude Desktop**; dual-mic push-to-talk orb + ES8311 TTS playback + 4 one-tap remote task chips.
-  4. **Settings & Telemetry** — `CO5300` AMOLED brightness, `ES8311` speaker volume, live `AXP2101` battery %, VBAT/VBUS voltage & charging status, USB-C / Wi-Fi toggle, screen dim & reboot.
-- **`host/`** — Native Rust companion daemon (`nezu-daemon`) with USB-C primary transport + optional Wi-Fi TCP fallback (`0.0.0.0:7842`).
-- **`protocol/`** — Shared binary CRC-16 framed wire protocol (`PROTOCOL.md`).
+- **`firmware/`** — C / ESP-IDF v5.5 + LVGL 9 firmware engineered for maximum responsiveness:
+  - Internal DMA SRAM double-buffered display flushes (Core 1) + pre-rendered `480×480` PSRAM Liquid Glass refractive backdrop (zero runtime Gaussian blur) + lock-free spinlock mailbox + table-driven CRC-16.
+  - **Left/right swipe carousel** with 4 edge-to-edge Liquid Glass screens and minimal pagination pills:
+    1. **Audio & PC Deck** — Now Playing card, `<0.4ms` custom-drawn 16-band glowing spectrum visualizer, Prev / Play-Pause / Next / Mute, linked PC Volume `−`/slider/`+`, and quick `Display Off` button.
+    2. **Notifications Overlay** — Live Linux desktop notifications (`org.freedesktop.Notifications`), unread count badge, tap-to-dismiss, Clear All.
+    3. **AI Studio** — Switch between **Claude Code**, **Codex**, and **Antigravity**; browse & select **existing conversations** on your PC; dictate **long voice prompts** (up to 2 min) with local `faster-whisper` transcription, scrollable 16 KB PSRAM conversation reader, and toggleable Voice Mode TTS playback.
+    4. **PC Controls, Settings & Power** — Linked PC `Screens Off` / `Wake PC` / `Lock PC`, `CO5300` AMOLED brightness slider, `ES8311` speaker volume slider, live `AXP2101` battery/voltage/charging telemetry, Wi-Fi toggle, Dim OLED, and Reboot.
+- **`host/`** — Pure-Rust companion daemon (`nezu-daemon`, zero async bloat, precomputed Goertzel FFT LUTs, zero clock subprocesses) with USB-C primary link + Wi-Fi TCP listener (`0.0.0.0:7842`).
+- **`scripts/`** — Build, verified 256 KB chunked flash, and local `faster-whisper` STT (`nezu-stt.py`).
+- **`protocol/`** — Shared binary CRC-16 wire protocol (`PROTOCOL.md`).
 - **`backups/`** — Stock firmware backup manifest, partition table, and restore instructions.
 
 ## Quick Start
 
-### 1. Build & Flash Firmware (ESP-IDF v5.4+)
 ```bash
-source ~/esp/esp-idf/export.sh
-cd firmware
-idf.py set-target esp32s3
-idf.py build
-idf.py -p /dev/ttyACM1 flash
-```
+# Build & flash ESP32-S3 firmware
+./scripts/build-firmware.sh
+./scripts/flash-firmware.sh /dev/ttyACM1
 
-### 2. Build & Run Rust Host Daemon
-```bash
-cd host
-cargo build --release
-./target/release/nezu-daemon
+# Build & run Rust host daemon
+cargo build --release --manifest-path host/Cargo.toml
+./host/target/release/nezu-daemon
 ```
-
-Configuration (STT, TTS, assistant binaries, remote task presets, Wi-Fi TCP bind) lives at `~/.config/nezu/config.toml` and is auto-created on first run.

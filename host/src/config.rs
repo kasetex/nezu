@@ -3,59 +3,29 @@ use std::fs;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TaskPreset {
-    pub id: String,
-    pub label: String,
-    /// Either a shell command ("shell:...") or an AI prompt ("ai:...")
-    pub action: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NezuConfig {
     pub serial_port: Option<String>,
     pub tcp_bind: String,
+    pub display_env: String,
     pub stt_command: String,
     pub tts_command: String,
     pub claude_cli_bin: String,
     pub codex_cli_bin: String,
     pub antigravity_bin: String,
-    pub claude_desktop_hook: String,
-    pub tasks: Vec<TaskPreset>,
 }
 
 impl Default for NezuConfig {
     fn default() -> Self {
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/kasey".into());
         Self {
             serial_port: None,
             tcp_bind: "0.0.0.0:7842".to_string(),
-            stt_command: "whisper-cli -m ~/.local/share/whisper/ggml-base.en.bin -f {wav} --no-timestamps -nt".to_string(),
+            display_env: std::env::var("DISPLAY").unwrap_or_else(|_| ":0".to_string()),
+            stt_command: format!("{}/Projects/nezu/scripts/nezu-stt.py {{wav}} base.en", home),
             tts_command: "espeak-ng -s 165 --stdout \"{text}\"".to_string(),
-            claude_cli_bin: "claude".to_string(),
-            codex_cli_bin: "codex".to_string(),
-            antigravity_bin: "antigravity".to_string(),
-            claude_desktop_hook: "notify-send 'Nezu -> Claude Desktop' \"{prompt}\"".to_string(),
-            tasks: vec![
-                TaskPreset {
-                    id: "status".into(),
-                    label: "Git Status".into(),
-                    action: "shell:git -C ~/Projects/nezu status -sb".into(),
-                },
-                TaskPreset {
-                    id: "tests".into(),
-                    label: "Sys Load".into(),
-                    action: "shell:uptime -p".into(),
-                },
-                TaskPreset {
-                    id: "summary".into(),
-                    label: "AI Check-in".into(),
-                    action: "ai:Give me a crisp one-sentence status greeting.".into(),
-                },
-                TaskPreset {
-                    id: "lock".into(),
-                    label: "Lock PC".into(),
-                    action: "shell:cinnamon-screensaver-command -l".into(),
-                },
-            ],
+            claude_cli_bin: format!("{}/.local/bin/claude", home),
+            codex_cli_bin: format!("{}/.codex/plugins/.plugin-appserver/codex", home),
+            antigravity_bin: format!("{}/.local/bin/antigravity", home),
         }
     }
 }

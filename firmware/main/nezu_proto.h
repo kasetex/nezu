@@ -10,7 +10,7 @@ extern "C" {
 
 #define NEZU_MAGIC_0            0xAA
 #define NEZU_MAGIC_1            0x55
-#define NEZU_MAX_PAYLOAD        2048
+#define NEZU_MAX_PAYLOAD        4096
 #define NEZU_FRAME_OVERHEAD     8
 
 /* Host -> Device */
@@ -21,15 +21,17 @@ extern "C" {
 #define NEZU_MSG_NOTIF_DISMISS  0x21
 #define NEZU_MSG_AI_STATE       0x30
 #define NEZU_MSG_VOICE_PCM_DOWN 0x31
-#define NEZU_MSG_TASKS_LIST     0x32
+#define NEZU_MSG_CONV_LIST_RESP 0x33
+#define NEZU_MSG_AI_STREAM      0x34
 
 /* Device -> Host */
 #define NEZU_MSG_PONG           0x81
 #define NEZU_MSG_MEDIA_CMD      0x90
+#define NEZU_MSG_PC_CMD         0x91
 #define NEZU_MSG_NOTIF_ACK      0xA0
 #define NEZU_MSG_VOICE_CTRL     0xB0
 #define NEZU_MSG_VOICE_PCM_UP   0xB1
-#define NEZU_MSG_TASK_RUN       0xB2
+#define NEZU_MSG_CONV_LIST_REQ  0xB3
 
 typedef void (*nezu_frame_cb_t)(uint8_t msg_type, uint8_t seq, const uint8_t *payload, uint16_t len);
 
@@ -39,6 +41,7 @@ typedef struct {
     uint8_t seq;
     uint16_t expected_len;
     uint16_t pos;
+    uint16_t running_crc;
     uint8_t crc_lo;
     uint8_t buf[NEZU_MAX_PAYLOAD + 1];
     nezu_frame_cb_t on_frame;

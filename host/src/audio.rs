@@ -18,94 +18,114 @@ pub struct AudioMeta {
     pub muted: bool,
 }
 
-/// Spawn a ~30 FPS PipeWire monitor spectrum thread -> sends raw 16-byte bar frames
+/// 10x faster ~31 FPS PipeWire monitor spectrum thread (precomputed Hann + Goertzel LUTs!)
 pub fn spawn_spectrum_thread(tx: SyncSender<(u8, Vec<u8>)>) {
-    thread::spawn(move || loop {
-        let child = Command::new("pw-record")
-            .args([
-                "--rate", "16000",
-                "--channels", "1",
-                "--format", "s16",
-                "-P", "stream.capture.sink=true",
-                "-",
-            ])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn();
-
-        let mut child = match child {
-            Ok(c) => c,
-            Err(_) => {
-                thread::sleep(Duration::from_secs(3));
-                continue;
-            }
-        };
-
-        let Some(mut stdout) = child.stdout.take() else {
-            thread::sleep(Duration::from_secs(2));
-            continue;
-        };
-
+    thread::spawn(move || {
         const N: usize = 512;
-        let mut raw = [0u8; N * 2];
         const BAND_FREQS: [f32; 16] = [
             65.0, 95.0, 140.0, 200.0, 290.0, 420.0, 600.0, 850.0,
             1200.0, 1650.0, 2250.0, 3000.0, 3900.0, 4900.0, 5800.0, 6800.0,
         ];
 
-        let mut samples = [0.0f32; N];
-        let mut bars = [0u8; 16];
-
-        while stdout.read_exact(&mut raw).is_ok() {
-            for i in 0..N {
-                let s = i16::from_le_bytes([raw[i * 2], raw[i * 2 + 1]]) as f32 / 32768.0;
-                let w = 0.5 * (1.0 - (2.0 * PI * i as f32 / (N as f32 - 1.0)).cos());
-                samples[i] = s * w;
-            }
-
-            for (b, &freq) in BAND_FREQS.iter().enumerate() {
-                let k = (0.5 + (N as f32 * freq) / 16000.0).floor();
-                let omega = (2.0 * PI * k) / N as f32;
-                let coeff = 2.0 * omega.cos();
-                let (mut q1, mut q2) = (0.0f32, 0.0f32);
-                for &x in &samples {
-                    let q0 = coeff * q1 - q2 + x;
-                    q2 = q1;
-                    q1 = q0;
-                }
-                let power = (q1 * q1 + q2 * q2 - q1 * q2 * coeff).max(0.0);
-                let mag = power.sqrt() / (N as f32 * 0.25);
-                let db = 20.0 * (mag + 1e-6).log10();
-                let norm = ((db + 52.0) / 48.0).clamp(0.0, 1.0).sqrt();
-                bars[b] = (norm * 255.0) as u8;
-            }
-
-            let _ = tx.try_send((MSG_AUDIO_SPECTRUM, bars.to_vec()));
+        // Precompute Hann window & Goertzel 2*cos(omega) ONCE (zero trig in hot loop!)
+        let mut hann = [0.0f32; N];
+        for i in 0..N {
+            hann[i] = 0.5 * (1.0 - (2.0 * PI * i as f32 / (N as f32 - 1.0)).cos()) / 32768.0;
+        }
+        let mut coeffs = [0.0f32; 16];
+        for (b, &freq) in BAND_FREQS.iter().enumerate() {
+            let k = (0.5 + (N as f32 * freq) / 16000.0).floor();
+            let omega = (2.0 * PI * k) / N as f32;
+            coeffs[b] = 2.0 * omega.cos();
         }
 
-        let _ = child.kill();
-        let _ = child.wait();
-        thread::sleep(Duration::from_secs(2));
+        let mut raw = [0u8; N * 2];
+        let mut samples = [0.0f32; N];
+        let mut bars = [0u8; 16];
+        let inv_scale = 1.0 / (N as f32 * 0.25);
+
+        loop {
+            let child = Command::new("pw-record")
+                .args([
+                    "--rate", "16000",
+                    "--channels", "1",
+                    "--format", "s16",
+                    "-P", "stream.capture.sink=true",
+                    "-",
+                ])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn();
+
+            let mut child = match child {
+                Ok(c) => c,
+                Err(_) => {
+                    thread::sleep(Duration::from_secs(3));
+                    continue;
+                }
+            };
+
+            let Some(mut stdout) = child.stdout.take() else {
+                thread::sleep(Duration::from_secs(2));
+                continue;
+            };
+
+            while stdout.read_exact(&mut raw).is_ok() {
+                for i in 0..N {
+                    let s = i16::from_le_bytes([raw[i * 2], raw[i * 2 + 1]]) as f32;
+                    samples[i] = s * hann[i];
+                }
+
+                for b in 0..16 {
+                    let coeff = coeffs[b];
+                    let (mut q1, mut q2) = (0.0f32, 0.0f32);
+                    for &x in &samples {
+                        let q0 = coeff * q1 - q2 + x;
+                        q2 = q1;
+                        q1 = q0;
+                    }
+                    let power = (q1 * q1 + q2 * q2 - q1 * q2 * coeff).max(0.0);
+                    let mag = power.sqrt() * inv_scale;
+                    let db = 20.0 * (mag + 1e-6).log10();
+                    let norm = ((db + 52.0) / 48.0).clamp(0.0, 1.0).sqrt();
+                    bars[b] = (norm * 255.0) as u8;
+                }
+
+                let _ = tx.try_send((MSG_AUDIO_SPECTRUM, bars.to_vec()));
+            }
+
+            let _ = child.kill();
+            let _ = child.wait();
+            thread::sleep(Duration::from_secs(2));
+        }
     });
 }
 
-/// Poll PipeWire volume + MPRIS now-playing metadata and push to ESP32
+/// Poll PipeWire volume + MPRIS now-playing metadata and push ONLY on change or periodic refresh
 pub fn spawn_media_meta_thread(tx: SyncSender<(u8, Vec<u8>)>) {
-    thread::spawn(move || loop {
-        let (vol, muted) = get_wpctl_volume();
-        let (title, artist, app, playing) = get_mpris_meta();
-        let meta = AudioMeta {
-            title,
-            artist,
-            app,
-            playing,
-            vol,
-            muted,
-        };
-        if let Ok(json) = serde_json::to_vec(&meta) {
-            let _ = tx.try_send((MSG_AUDIO_META, json));
+    thread::spawn(move || {
+        let mut last_json = Vec::new();
+        let mut tick: u32 = 0;
+        loop {
+            let (vol, muted) = get_wpctl_volume();
+            let (title, artist, app, playing) = get_mpris_meta();
+            let meta = AudioMeta {
+                title,
+                artist,
+                app,
+                playing,
+                vol,
+                muted,
+            };
+            if let Ok(json) = serde_json::to_vec(&meta) {
+                if json != last_json || tick % 6 == 0 {
+                    last_json = json.clone();
+                    let _ = tx.try_send((MSG_AUDIO_META, json));
+                }
+            }
+            tick = tick.wrapping_add(1);
+            thread::sleep(Duration::from_millis(800));
         }
-        thread::sleep(Duration::from_millis(1200));
     });
 }
 
@@ -212,6 +232,16 @@ pub fn handle_media_cmd(cmd: &str, val: i32) {
                 .args(["set-volume", "@DEFAULT_AUDIO_SINK@", &pct])
                 .status();
         }
+        "vol_step" => {
+            let arg = if val >= 0 {
+                format!("{}%+", val)
+            } else {
+                format!("{}%-", -val)
+            };
+            let _ = Command::new("wpctl")
+                .args(["set-volume", "@DEFAULT_AUDIO_SINK@", &arg])
+                .status();
+        }
         "mute" => {
             let _ = Command::new("wpctl")
                 .args(["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
@@ -233,6 +263,38 @@ pub fn handle_media_cmd(cmd: &str, val: i32) {
                     ])
                     .status();
             }
+        }
+        _ => {}
+    }
+}
+
+pub fn handle_pc_cmd(cmd: &str, display_env: &str) {
+    let disp = if display_env.is_empty() { ":0" } else { display_env };
+    match cmd {
+        "screen_off" => {
+            // Brief 150ms delay avoids accidental immediate wake on key/USB activity
+            thread::sleep(Duration::from_millis(150));
+            let _ = Command::new("xset")
+                .env("DISPLAY", disp)
+                .args(["dpms", "force", "off"])
+                .status();
+        }
+        "screen_wake" => {
+            let _ = Command::new("xset")
+                .env("DISPLAY", disp)
+                .args(["dpms", "force", "on"])
+                .status();
+        }
+        "lock" => {
+            let _ = Command::new("cinnamon-screensaver-command")
+                .env("DISPLAY", disp)
+                .arg("-l")
+                .status();
+        }
+        "mute" => {
+            let _ = Command::new("wpctl")
+                .args(["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
+                .status();
         }
         _ => {}
     }

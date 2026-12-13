@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::proto::MSG_NOTIF_PUSH;
 
@@ -20,17 +20,37 @@ struct NotifPayload {
     urgency: u8,
 }
 
-fn local_hhmm() -> String {
-    Command::new("date")
-        .arg("+%H:%M")
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "--:--".into())
+/// Zero-subprocess fast local HH:MM formatter using cached UTC offset
+pub fn fast_local_hhmm(tz_offset_secs: i64) -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+        + tz_offset_secs;
+    let day_secs = secs.rem_euclid(86400);
+    let h = day_secs / 3600;
+    let m = (day_secs % 3600) / 60;
+    format!("{:02}:{:02}", h, m)
 }
 
-pub fn spawn_notifications_thread(tx: SyncSender<(u8, Vec<u8>)>) {
+pub fn detect_tz_offset_secs() -> i64 {
+    // Runs ONCE at startup (0 subprocesses during daemon runtime!)
+    Command::new("date")
+        .arg("+%z")
+        .output()
+        .ok()
+        .and_then(|o| {
+            let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if s.len() < 5 { return None; }
+            let sign: i64 = if s.starts_with('-') { -1 } else { 1 };
+            let hrs: i64 = s[1..3].parse().ok()?;
+            let mins: i64 = s[3..5].parse().ok()?;
+            Some(sign * (hrs * 3600 + mins * 60))
+        })
+        .unwrap_or(0)
+}
+
+pub fn spawn_notifications_thread(tx: SyncSender<(u8, Vec<u8>)>, tz_offset_secs: i64) {
     thread::spawn(move || loop {
         let child = Command::new("dbus-monitor")
             .args([
@@ -62,7 +82,7 @@ pub fn spawn_notifications_thread(tx: SyncSender<(u8, Vec<u8>)>) {
             let trimmed = line.trim();
             if trimmed.starts_with("method call") && trimmed.contains("member=Notify") {
                 if in_notify && strings.len() >= 3 {
-                    emit_notif(&tx, &strings);
+                    emit_notif(&tx, &strings, tz_offset_secs);
                 }
                 in_notify = true;
                 strings.clear();
@@ -77,13 +97,13 @@ pub fn spawn_notifications_thread(tx: SyncSender<(u8, Vec<u8>)>) {
                         .to_string();
                     strings.push(s);
                     if strings.len() >= 4 {
-                        emit_notif(&tx, &strings);
+                        emit_notif(&tx, &strings, tz_offset_secs);
                         in_notify = false;
                         strings.clear();
                     }
                 } else if trimmed.starts_with("method ") || trimmed.starts_with("signal ") {
                     if strings.len() >= 3 {
-                        emit_notif(&tx, &strings);
+                        emit_notif(&tx, &strings, tz_offset_secs);
                     }
                     in_notify = false;
                     strings.clear();
@@ -97,7 +117,7 @@ pub fn spawn_notifications_thread(tx: SyncSender<(u8, Vec<u8>)>) {
     });
 }
 
-fn emit_notif(tx: &SyncSender<(u8, Vec<u8>)>, strings: &[String]) {
+fn emit_notif(tx: &SyncSender<(u8, Vec<u8>)>, strings: &[String], tz_offset_secs: i64) {
     let app = strings.first().cloned().unwrap_or_else(|| "Desktop".into());
     let title = strings.get(2).cloned().unwrap_or_default();
     let body = strings.get(3).cloned().unwrap_or_default();
@@ -109,8 +129,8 @@ fn emit_notif(tx: &SyncSender<(u8, Vec<u8>)>, strings: &[String]) {
         id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         app: truncate_chars(&app, 22),
         title: truncate_chars(&title, 44),
-        body: truncate_chars(&body, 90),
-        time: local_hhmm(),
+        body: truncate_chars(&body, 98),
+        time: fast_local_hhmm(tz_offset_secs),
         urgency: 1,
     };
 

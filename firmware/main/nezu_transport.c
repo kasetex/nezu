@@ -187,8 +187,8 @@ esp_err_t nezu_transport_init(nezu_frame_cb_t on_frame)
     if (!s_tx_mutex) return ESP_ERR_NO_MEM;
 
     usb_serial_jtag_driver_config_t usb_cfg = {
-        .rx_buffer_size = 4096,
-        .tx_buffer_size = 4096,
+        .rx_buffer_size = 8192,
+        .tx_buffer_size = 8192,
     };
     esp_err_t err = usb_serial_jtag_driver_install(&usb_cfg);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
@@ -201,8 +201,8 @@ esp_err_t nezu_transport_init(nezu_frame_cb_t on_frame)
         wifi_start_if_needed();
     }
 
-    xTaskCreatePinnedToCore(usb_rx_task, "nezu_usb_rx", 4096, NULL, 6, NULL, 0);
-    xTaskCreatePinnedToCore(wifi_tcp_task, "nezu_tcp_rx", 4096, NULL, 5, NULL, 0);
+    xTaskCreatePinnedToCore(usb_rx_task, "nezu_usb_rx", 6144, NULL, 5, NULL, 0);
+    xTaskCreatePinnedToCore(wifi_tcp_task, "nezu_tcp_rx", 6144, NULL, 4, NULL, 0);
     return ESP_OK;
 }
 

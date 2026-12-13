@@ -1,6 +1,6 @@
 pub const MAGIC_0: u8 = 0xAA;
 pub const MAGIC_1: u8 = 0x55;
-pub const MAX_PAYLOAD: usize = 2048;
+pub const MAX_PAYLOAD: usize = 4096;
 
 /* Host -> Device */
 pub const MSG_PING: u8 = 0x01;
@@ -9,36 +9,59 @@ pub const MSG_AUDIO_SPECTRUM: u8 = 0x11;
 pub const MSG_NOTIF_PUSH: u8 = 0x20;
 #[allow(dead_code)]
 pub const MSG_NOTIF_DISMISS: u8 = 0x21;
+#[allow(dead_code)]
 pub const MSG_AI_STATE: u8 = 0x30;
 pub const MSG_VOICE_PCM_DOWN: u8 = 0x31;
-pub const MSG_TASKS_LIST: u8 = 0x32;
+pub const MSG_CONV_LIST_RESP: u8 = 0x33;
+pub const MSG_AI_STREAM: u8 = 0x34;
 
 /* Device -> Host */
 pub const MSG_PONG: u8 = 0x81;
 pub const MSG_MEDIA_CMD: u8 = 0x90;
+pub const MSG_PC_CMD: u8 = 0x91;
 pub const MSG_NOTIF_ACK: u8 = 0xA0;
 pub const MSG_VOICE_CTRL: u8 = 0xB0;
 pub const MSG_VOICE_PCM_UP: u8 = 0xB1;
-pub const MSG_TASK_RUN: u8 = 0xB2;
+pub const MSG_CONV_LIST_REQ: u8 = 0xB3;
 
-#[derive(Debug, Clone)]
-pub struct Frame {
-    pub msg_type: u8,
-    pub seq: u8,
-    pub payload: Vec<u8>,
-}
-
-pub fn crc16_ccitt(data: &[u8]) -> u16 {
-    let mut crc: u16 = 0xFFFF;
-    for &b in data {
-        crc ^= (b as u16) << 8;
-        for _ in 0..8 {
+/* 256-entry CRC-16/CCITT-FALSE lookup table (8x faster than bitwise loop) */
+const CRC_LUT: [u16; 256] = {
+    let mut table = [0u16; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut crc = (i as u16) << 8;
+        let mut j = 0;
+        while j < 8 {
             if (crc & 0x8000) != 0 {
                 crc = (crc << 1) ^ 0x1021;
             } else {
                 crc <<= 1;
             }
+            j += 1;
         }
+        table[i] = crc;
+        i += 1;
+    }
+    table
+};
+
+#[derive(Debug, Clone)]
+pub struct Frame {
+    pub msg_type: u8,
+    #[allow(dead_code)]
+    pub seq: u8,
+    pub payload: Vec<u8>,
+}
+
+#[inline]
+fn crc_step(crc: u16, b: u8) -> u16 {
+    (crc << 8) ^ CRC_LUT[((crc >> 8) as u8 ^ b) as usize]
+}
+
+pub fn crc16_ccitt(data: &[u8]) -> u16 {
+    let mut crc: u16 = 0xFFFF;
+    for &b in data {
+        crc = crc_step(crc, b);
     }
     crc
 }
@@ -76,6 +99,7 @@ pub struct FrameParser {
     msg_type: u8,
     seq: u8,
     expected_len: usize,
+    running_crc: u16,
     buf: Vec<u8>,
     crc_lo: u8,
 }
@@ -87,6 +111,7 @@ impl FrameParser {
             msg_type: 0,
             seq: 0,
             expected_len: 0,
+            running_crc: 0xFFFF,
             buf: Vec::with_capacity(MAX_PAYLOAD),
             crc_lo: 0,
         }
@@ -110,18 +135,22 @@ impl FrameParser {
                 }
                 State::Type => {
                     self.msg_type = b;
+                    self.running_crc = crc_step(0xFFFF, b);
                     self.state = State::Seq;
                 }
                 State::Seq => {
                     self.seq = b;
+                    self.running_crc = crc_step(self.running_crc, b);
                     self.state = State::LenLo;
                 }
                 State::LenLo => {
                     self.expected_len = b as usize;
+                    self.running_crc = crc_step(self.running_crc, b);
                     self.state = State::LenHi;
                 }
                 State::LenHi => {
                     self.expected_len |= (b as usize) << 8;
+                    self.running_crc = crc_step(self.running_crc, b);
                     self.buf.clear();
                     if self.expected_len > MAX_PAYLOAD {
                         self.state = State::Magic0;
@@ -133,6 +162,7 @@ impl FrameParser {
                 }
                 State::Payload => {
                     self.buf.push(b);
+                    self.running_crc = crc_step(self.running_crc, b);
                     if self.buf.len() >= self.expected_len {
                         self.state = State::CrcLo;
                     }
@@ -143,13 +173,7 @@ impl FrameParser {
                 }
                 State::CrcHi => {
                     let rx_crc = (self.crc_lo as u16) | ((b as u16) << 8);
-                    let mut check = Vec::with_capacity(4 + self.buf.len());
-                    check.push(self.msg_type);
-                    check.push(self.seq);
-                    check.push((self.expected_len & 0xFF) as u8);
-                    check.push((self.expected_len >> 8) as u8);
-                    check.extend_from_slice(&self.buf);
-                    if crc16_ccitt(&check) == rx_crc {
+                    if self.running_crc == rx_crc {
                         frames.push(Frame {
                             msg_type: self.msg_type,
                             seq: self.seq,

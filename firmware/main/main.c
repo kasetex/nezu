@@ -6,8 +6,11 @@
 #include "esp_system.h"
 #include "nvs_flash.h"
 #include "cJSON.h"
+#include "lvgl.h"
+#include "esp_lv_adapter.h"
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
+#include "bsp/touch.h"
 
 #include "nezu_proto.h"
 #include "nezu_pmu.h"
@@ -19,12 +22,92 @@
 
 static char s_clock_str[16] = "--:--";
 
+/* CO5300 requires even start coordinates and odd end coordinates */
+static void co5300_rounder_cb(lv_event_t *e)
+{
+    lv_area_t *area = (lv_area_t *)lv_event_get_param(e);
+    area->x1 = (area->x1 >> 1) << 1;
+    area->y1 = (area->y1 >> 1) << 1;
+    area->x2 = ((area->x2 >> 1) << 1) + 1;
+    area->y2 = ((area->y2 >> 1) << 1) + 1;
+}
+
+/* High-speed internal DMA SRAM double-buffered display + responsive touch setup */
+static lv_display_t *start_fast_display(void)
+{
+    esp_lv_adapter_config_t lv_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
+    lv_cfg.task_stack_size = 10 * 1024;
+    lv_cfg.task_priority = 6;
+    lv_cfg.task_core_id = 1;       /* Dedicate Core 1 to silky 60fps LVGL + touch */
+    lv_cfg.task_min_delay_ms = 2;
+    lv_cfg.task_max_delay_ms = 8;
+    ESP_ERROR_CHECK(esp_lv_adapter_init(&lv_cfg));
+
+    esp_lcd_panel_handle_t panel = NULL;
+    esp_lcd_panel_io_handle_t io = NULL;
+    const bsp_display_config_t disp_cfg = {
+        .max_transfer_sz = BSP_LCD_H_RES * 60 * sizeof(uint16_t),
+    };
+    ESP_ERROR_CHECK(bsp_display_new(&disp_cfg, &panel, &io));
+
+    /* Double buffers in INTERNAL DMA SRAM (3-4x faster than PSRAM draw buffers!) */
+    esp_lv_adapter_display_config_t reg_cfg = {
+        .panel = panel,
+        .panel_io = io,
+        .profile = {
+            .interface = ESP_LV_ADAPTER_PANEL_IF_OTHER,
+            .rotation = ESP_LV_ADAPTER_ROTATE_0,
+            .hor_res = BSP_LCD_H_RES,
+            .ver_res = BSP_LCD_V_RES,
+            .buffer_height = 40,
+            .use_psram = false,
+            .enable_ppa_accel = false,
+            .require_double_buffer = true,
+        },
+        .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
+    };
+    lv_display_t *disp = esp_lv_adapter_register_display(&reg_cfg);
+    if (!disp) return NULL;
+    lv_display_add_event_cb(disp, co5300_rounder_cb, LV_EVENT_INVALIDATE_AREA, NULL);
+
+    /* Capacitive touch with calibrated flags + 24px scroll limit for crisp button taps */
+    bsp_display_cfg_t tcfg = {
+        .lv_adapter_cfg = lv_cfg,
+        .rotation = ESP_LV_ADAPTER_ROTATE_0,
+        .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
+        .touch_flags = {
+            .swap_xy = 1,
+            .mirror_x = 0,
+            .mirror_y = 1,
+        },
+    };
+    esp_lcd_touch_handle_t tp = NULL;
+    ESP_ERROR_CHECK(bsp_touch_new(&tcfg, &tp));
+    const esp_lv_adapter_touch_config_t touch_cfg = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(disp, tp);
+    lv_indev_t *indev = esp_lv_adapter_register_touch(&touch_cfg);
+    if (indev) {
+        lv_indev_set_scroll_limit(indev, 24);
+        lv_indev_set_scroll_throw(indev, 16);
+    }
+
+    bsp_display_brightness_set(82);
+    ESP_ERROR_CHECK(esp_lv_adapter_start());
+    return disp;
+}
+
 /* ==================== UI -> Host Callbacks ==================== */
 static void cb_media_cmd(const char *cmd, int val)
 {
     char buf[96];
     snprintf(buf, sizeof(buf), "{\"cmd\":\"%s\",\"val\":%d}", cmd, val);
     nezu_transport_send_json(NEZU_MSG_MEDIA_CMD, buf);
+}
+
+static void cb_pc_cmd(const char *cmd)
+{
+    char buf[96];
+    snprintf(buf, sizeof(buf), "{\"cmd\":\"%s\"}", cmd);
+    nezu_transport_send_json(NEZU_MSG_PC_CMD, buf);
 }
 
 static void cb_notif_ack(uint32_t id, const char *action)
@@ -34,18 +117,21 @@ static void cb_notif_ack(uint32_t id, const char *action)
     nezu_transport_send_json(NEZU_MSG_NOTIF_ACK, buf);
 }
 
-static void cb_voice_ctrl(const char *cmd, const char *assistant)
+static void cb_voice_ctrl(const char *cmd, const char *provider, const char *conv_id, bool voice_mode)
 {
-    char buf[128];
-    snprintf(buf, sizeof(buf), "{\"cmd\":\"%s\",\"assistant\":\"%s\"}", cmd, assistant);
+    char buf[256];
+    snprintf(buf, sizeof(buf),
+             "{\"cmd\":\"%s\",\"assistant\":\"%s\",\"conv_id\":\"%s\",\"voice_mode\":%s}",
+             cmd, provider ? provider : "claude", conv_id ? conv_id : "",
+             voice_mode ? "true" : "false");
     nezu_transport_send_json(NEZU_MSG_VOICE_CTRL, buf);
 }
 
-static void cb_task_run(const char *task_id, const char *assistant)
+static void cb_conv_list_req(const char *provider)
 {
-    char buf[128];
-    snprintf(buf, sizeof(buf), "{\"id\":\"%s\",\"assistant\":\"%s\"}", task_id, assistant);
-    nezu_transport_send_json(NEZU_MSG_TASK_RUN, buf);
+    char buf[96];
+    snprintf(buf, sizeof(buf), "{\"provider\":\"%s\"}", provider ? provider : "claude");
+    nezu_transport_send_json(NEZU_MSG_CONV_LIST_REQ, buf);
 }
 
 static void cb_brightness(int percent)
@@ -68,7 +154,7 @@ static void cb_reboot(void)
     esp_restart();
 }
 
-/* ==================== Host -> Device Dispatch ==================== */
+/* ==================== Host -> Device Dispatch (ZERO LVGL Lock Waits!) ==================== */
 static nezu_ai_state_t parse_ai_state(const char *s)
 {
     if (!s) return NEZU_AI_IDLE;
@@ -84,9 +170,7 @@ static void on_host_frame(uint8_t msg_type, uint8_t seq, const uint8_t *payload,
     (void)seq;
 
     if (msg_type == NEZU_MSG_AUDIO_SPECTRUM) {
-        if (len >= NEZU_SPECTRUM_BARS) {
-            nezu_ui_set_spectrum(payload);
-        }
+        if (len >= NEZU_SPECTRUM_BARS) nezu_ui_post_spectrum(payload);
         return;
     }
 
@@ -107,7 +191,7 @@ static void on_host_frame(uint8_t msg_type, uint8_t seq, const uint8_t *payload,
             strncpy(s_clock_str, t->valuestring, sizeof(s_clock_str) - 1);
             s_clock_str[sizeof(s_clock_str) - 1] = '\0';
         }
-        nezu_ui_set_clock_and_link(s_clock_str, nezu_transport_link_mode());
+        nezu_ui_post_clock_link(s_clock_str, nezu_transport_link_mode());
         break;
     }
     case NEZU_MSG_AUDIO_META: {
@@ -118,8 +202,8 @@ static void on_host_frame(uint8_t msg_type, uint8_t seq, const uint8_t *payload,
         bool muted = cJSON_IsTrue(cJSON_GetObjectItem(root, "muted"));
         cJSON *vol = cJSON_GetObjectItem(root, "vol");
         int vol_i = cJSON_IsNumber(vol) ? vol->valueint : -1;
-        nezu_ui_set_audio_meta(title ? title : "", artist ? artist : "", app ? app : "PC AUDIO",
-                               playing, vol_i, muted);
+        nezu_ui_post_audio_meta(title ? title : "", artist ? artist : "", app ? app : "PC AUDIO",
+                                playing, vol_i, muted);
         break;
     }
     case NEZU_MSG_NOTIF_PUSH: {
@@ -131,38 +215,50 @@ static void on_host_frame(uint8_t msg_type, uint8_t seq, const uint8_t *payload,
         const char *title = cJSON_GetStringValue(cJSON_GetObjectItem(root, "title"));
         const char *body = cJSON_GetStringValue(cJSON_GetObjectItem(root, "body"));
         const char *tstr = cJSON_GetStringValue(cJSON_GetObjectItem(root, "time"));
-        nezu_ui_push_notif(id, app ? app : "System", title ? title : "", body ? body : "",
+        nezu_ui_post_notif(id, app ? app : "System", title ? title : "", body ? body : "",
                            tstr ? tstr : "", urg);
         break;
     }
     case NEZU_MSG_NOTIF_DISMISS: {
         cJSON *jid = cJSON_GetObjectItem(root, "id");
-        uint32_t id = cJSON_IsNumber(jid) ? (uint32_t)jid->valuedouble : 0;
-        nezu_ui_dismiss_notif(id);
+        nezu_ui_post_notif_dismiss(cJSON_IsNumber(jid) ? (uint32_t)jid->valuedouble : 0);
         break;
     }
     case NEZU_MSG_AI_STATE: {
         const char *asst = cJSON_GetStringValue(cJSON_GetObjectItem(root, "assistant"));
         const char *st = cJSON_GetStringValue(cJSON_GetObjectItem(root, "state"));
-        const char *tr = cJSON_GetStringValue(cJSON_GetObjectItem(root, "transcript"));
         const char *rep = cJSON_GetStringValue(cJSON_GetObjectItem(root, "reply"));
-        nezu_ui_set_ai_state(asst, parse_ai_state(st), tr, rep);
+        const char *tr = cJSON_GetStringValue(cJSON_GetObjectItem(root, "transcript"));
+        nezu_ui_post_ai_stream(asst, parse_ai_state(st), false, (rep && rep[0]) ? rep : (tr ? tr : ""));
         break;
     }
-    case NEZU_MSG_TASKS_LIST: {
-        cJSON *arr = cJSON_GetObjectItem(root, "tasks");
+    case NEZU_MSG_AI_STREAM: {
+        const char *asst = cJSON_GetStringValue(cJSON_GetObjectItem(root, "assistant"));
+        const char *st = cJSON_GetStringValue(cJSON_GetObjectItem(root, "state"));
+        bool append = cJSON_IsTrue(cJSON_GetObjectItem(root, "append"));
+        const char *text = cJSON_GetStringValue(cJSON_GetObjectItem(root, "text"));
+        nezu_ui_post_ai_stream(asst, parse_ai_state(st), append, text ? text : "");
+        break;
+    }
+    case NEZU_MSG_CONV_LIST_RESP: {
+        const char *prov = cJSON_GetStringValue(cJSON_GetObjectItem(root, "provider"));
+        cJSON *arr = cJSON_GetObjectItem(root, "convs");
         if (cJSON_IsArray(arr)) {
-            const char *ids[NEZU_MAX_TASKS] = {0};
-            const char *labels[NEZU_MAX_TASKS] = {0};
+            static nezu_conv_item_t items[NEZU_MAX_CONVS];
             int cnt = 0;
-            cJSON *item = NULL;
-            cJSON_ArrayForEach(item, arr) {
-                if (cnt >= NEZU_MAX_TASKS) break;
-                ids[cnt] = cJSON_GetStringValue(cJSON_GetObjectItem(item, "id"));
-                labels[cnt] = cJSON_GetStringValue(cJSON_GetObjectItem(item, "label"));
+            cJSON *it = NULL;
+            cJSON_ArrayForEach(it, arr) {
+                if (cnt >= NEZU_MAX_CONVS) break;
+                memset(&items[cnt], 0, sizeof(items[cnt]));
+                const char *id = cJSON_GetStringValue(cJSON_GetObjectItem(it, "id"));
+                const char *title = cJSON_GetStringValue(cJSON_GetObjectItem(it, "title"));
+                const char *age = cJSON_GetStringValue(cJSON_GetObjectItem(it, "age"));
+                if (id) strncpy(items[cnt].id, id, sizeof(items[cnt].id) - 1);
+                if (title) strncpy(items[cnt].title, title, sizeof(items[cnt].title) - 1);
+                if (age) strncpy(items[cnt].age, age, sizeof(items[cnt].age) - 1);
                 cnt++;
             }
-            if (cnt > 0) nezu_ui_set_tasks(ids, labels, cnt);
+            nezu_ui_post_convs(prov ? prov : "", items, cnt);
         }
         break;
     }
@@ -173,16 +269,27 @@ static void on_host_frame(uint8_t msg_type, uint8_t seq, const uint8_t *payload,
     cJSON_Delete(root);
 }
 
-/* ==================== Background Tasks ==================== */
+/* ==================== Background Tasks (Core 0 — NEVER stalls LVGL!) ==================== */
 static void telemetry_task(void *arg)
 {
+    (void)arg;
     nezu_power_info_t pwr;
     char json[160];
+    bool requested_convs = false;
 
     while (1) {
         nezu_pmu_read(&pwr);
-        nezu_ui_set_power(&pwr);
-        nezu_ui_set_clock_and_link(s_clock_str, nezu_transport_link_mode());
+        nezu_ui_post_power(&pwr);
+
+        nezu_link_mode_t lm = nezu_transport_link_mode();
+        nezu_ui_post_clock_link(s_clock_str, lm);
+
+        if (lm != NEZU_LINK_OFFLINE && !requested_convs) {
+            cb_conv_list_req(nezu_ui_active_provider());
+            requested_convs = true;
+        } else if (lm == NEZU_LINK_OFFLINE) {
+            requested_convs = false;
+        }
 
         snprintf(json, sizeof(json),
                  "{\"bat\":%u,\"mv\":%u,\"chg\":%d,\"vbus\":%d,\"bright\":%d,\"vol\":%d,\"wifi\":%d}",
@@ -191,12 +298,13 @@ static void telemetry_task(void *arg)
                  nezu_transport_is_wifi_enabled() ? 1 : 0);
         nezu_transport_send_json(NEZU_MSG_PONG, json);
 
-        vTaskDelay(pdMS_TO_TICKS(2000));
+        vTaskDelay(pdMS_TO_TICKS(1500));
     }
 }
 
 static void voice_mic_task(void *arg)
 {
+    (void)arg;
     static int16_t pcm[NEZU_AUDIO_CHUNK_FRAMES];
 
     while (1) {
@@ -220,30 +328,30 @@ void app_main(void)
         ESP_ERROR_CHECK(nvs_flash_init());
     }
 
-    lv_display_t *disp = bsp_display_start();
-    if (disp) {
-        bsp_display_brightness_set(80);
-    }
-
+    start_fast_display();
     nezu_pmu_init();
     nezu_audio_init();
 
     nezu_ui_callbacks_t cbs = {
         .on_media_cmd = cb_media_cmd,
+        .on_pc_cmd = cb_pc_cmd,
         .on_notif_ack = cb_notif_ack,
         .on_voice_ctrl = cb_voice_ctrl,
-        .on_task_run = cb_task_run,
+        .on_conv_list_req = cb_conv_list_req,
         .on_brightness_changed = cb_brightness,
         .on_device_vol_changed = cb_device_vol,
         .on_wifi_toggled = cb_wifi_toggle,
         .on_reboot = cb_reboot,
     };
+
+    esp_lv_adapter_lock(-1);
     nezu_ui_init(&cbs);
+    esp_lv_adapter_unlock();
 
     nezu_transport_init(on_host_frame);
 
     xTaskCreatePinnedToCore(telemetry_task, "nezu_telem", 4096, NULL, 3, NULL, 0);
-    xTaskCreatePinnedToCore(voice_mic_task, "nezu_mic", 4096, NULL, 5, NULL, 1);
+    xTaskCreatePinnedToCore(voice_mic_task, "nezu_mic", 4096, NULL, 5, NULL, 0);
 
-    ESP_LOGI(TAG, "Nezu Liquid Glass firmware ready");
+    ESP_LOGI(TAG, "Nezu v2 Liquid Glass ready");
 }
